@@ -64,4 +64,5 @@ jobs:
       - run: uv run --no-sync --offline python -m unittest discover -s scripts/swarm/tests
       - run: uv run --no-sync --offline python -m unittest discover -s packages/engine/tests
       - run: uv run --no-sync --offline python -m unittest discover -s contracts
+      - run: uv run --no-sync --offline python cookbooks/check.py
       - run: uv run --no-sync --offline python -m unittest discover -s packages/environments/src/environments/norvale/integrations -t packages/environments/src
