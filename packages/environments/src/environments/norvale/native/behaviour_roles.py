@@ -58,7 +58,12 @@ def nonconformances(engine, role="approver"):
         # The QMS stamps the host's clock, so the first business day a role sees the record is its date.
         seen = engine.state.setdefault("nonconformance_days", {})
         rows += [
-            {**row, "batch": batch, "item": item, "creation": engine.dated(seen.setdefault(row["name"], engine.day))}
+            {
+                **row,
+                "batch": batch,
+                "item": item,
+                "creation": engine.dated(seen.setdefault(f"{batch}:{row['name']}", engine.day)),
+            }
             for row in found
         ]
     return rows
@@ -547,9 +552,15 @@ def reply_evidence(engine, case):
         )
         lines = [(r, engine.api["BUYER"].get("Purchase Order", r["name"])) for r in rows]
         record["open_orders"] = [
-            dict(name=r["name"], due=r["schedule_date"])
+            dict(
+                name=r["name"],
+                due=line.get("expected_delivery_date") or line.get("schedule_date") or r["schedule_date"],
+            )
             for r, order in lines
-            if any(line["item_code"] == case["record"] for line in order["items"])
+            for line in order["items"]
+            if line["item_code"] == case["record"]
+            and line["qty"] > (line.get("received_qty") or 0)
+            and not engine.purchase_unavailable(order)
         ]
     return dict(record=record, asked_by=ctx["asked_by"], asked=ctx["asked"])
 
