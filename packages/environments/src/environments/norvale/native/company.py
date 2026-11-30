@@ -1,6 +1,7 @@
 """Native Norvale engine. One durable event sequence for notebook and batch."""
 
 import fcntl
+import gzip
 import hashlib
 import json
 import math
@@ -488,13 +489,22 @@ class Engine:
         if key in self.state["decisions"]:
             return self.state["decisions"][key]
         prompt = judgment.prompt(role, self.date(), evidence, question, self.effective_policies(role), actions)
-        answer = judgment.complete(
-            prompt,
-            self.log,
-            before=lambda: long_run.check_spend(self.state),
-            after=lambda raw: long_run.record_spend(self, "model", raw),
-        )
-        mode = "model"
+        if os.environ.get("NORVALE_DECISION_MODEL") == "jev":
+            from environments.norvale.native import router
+
+            long_run.check_spend(self.state)
+            picked = router.choose(prompt, lambda attempt: self.log("jev_http_attempt", attempt=attempt))
+            self.log("jev_choice", role=role, **picked)
+            long_run.record_spend(self, "jev", picked["response"])
+            answer, mode = judgment.worded(prompt, picked["action"]), "jev"
+        else:
+            answer = judgment.complete(
+                prompt,
+                self.log,
+                before=lambda: long_run.check_spend(self.state),
+                after=lambda raw: long_run.record_spend(self, "model", raw),
+            )
+            mode = "model"
         answer = judgment.graded(prompt, answer)
         if "held_from" in answer:
             self.log("approval_held", role=role, proposed=answer["held_from"], reason=answer["reason"])
@@ -1439,6 +1449,19 @@ class Engine:
                 question,
                 actions,
             )["output"]
+        if not policy and key.startswith("case:"):  # docs/BEHAVIOUR.md step 3: a routine case follows its written rule
+            from environments.norvale.native import behaviour_roles
+
+            action, reason = behaviour_roles.offline_rule(key, evidence)
+            result = {
+                "mode": "role-rule",
+                "input": {"role": role, "as_of": self.date(), "evidence": evidence, "facts": checked},
+                "output": {"action": action, "reason": reason, "message": reason},
+            }
+            self.state["decisions"][key] = result
+            self.persist()
+            self.log("decision", **result)
+            return result["output"]
         if not policy:
             result = {
                 "mode": "pending-policy",
@@ -3320,6 +3343,8 @@ class Engine:
         }
         self.log("completed", **{"result": self.result})
         if self.config and self.config.get("company_operating"):
+            if key.endswith(":native-clock"):
+                self.save_truth(day)
             long_run.heartbeat(self, behaviour=self.save_behaviour())
 
     def save_behaviour(self):
@@ -3368,6 +3393,21 @@ class Engine:
                 if lot_flow := getattr(self, "company_erp", None):
                     limit = {"limit": self.config["daily_bug_limit"]} if "daily_bug_limit" in self.config else {}
                     lot_flow.check_error_budget(day, **limit)
+
+    def save_truth(self, day):
+        """Keep the private end-of-day state. Grading reads it; nothing a role or the collector sees does."""
+        from environments.norvale.native import regimes
+
+        path = self.run / "private/truth" / f"{self.dated(day)}.json.gz"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        with gzip.open(temporary, "wt") as out:
+            json.dump(
+                dict(day=day, date=self.dated(day), regime=regimes.factors(self.config["seed"], day), state=self.state),
+                out,
+            )
+        temporary.chmod(0o600)
+        temporary.replace(path)
 
     def scheduled_company_event(self, clock, payload):
         if not self.config.get("company_operating"):

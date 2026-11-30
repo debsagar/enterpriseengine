@@ -121,6 +121,23 @@ def graded(sent, answer):
     return {**answer, "action": "request_info", "held_from": answer["action"], "reason": why, "message": why}
 
 
+def worded(sent, action, reason=None):
+    """The in-world answer for an action a decision model picked without writing text.
+
+    An approval never names a flag here, so graded() holds every approval over a code-found contradiction.
+    """
+    flags = sent["facts"]["flags"]
+    if reason is None:
+        found = "; ".join(f["detail"] for f in flags[:3])
+        if action in APPROVALS:
+            reason = "The records agree and support it."
+        elif found:
+            reason = f"Checked the records: {found}."
+        else:
+            reason = "The records do not settle this yet."
+    return dict(action=action, reason=reason, message=reason, cites=["facts.flags"])
+
+
 def by_item(rows):
     """Lines summed per item, so a repeated line cannot hide from the comparison."""
     out = {}

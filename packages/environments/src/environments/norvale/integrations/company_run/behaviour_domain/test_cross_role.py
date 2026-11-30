@@ -38,7 +38,7 @@ def quality(count):
     qms.get.side_effect = lambda doctype, name: dict(store.get(name, dict(name=name, workflow_state="Lot Rejected")))
     qms.update.side_effect = lambda doctype, name, **fields: store[name].update(fields)
     with (
-        patch.object(roles, "nonconformances", side_effect=lambda engine: [dict(r) for r in store.values()]),
+        patch.object(roles, "nonconformances", side_effect=lambda engine, *_: [dict(r) for r in store.values()]),
         patch.object(roles, "qa_actor", return_value=qms),
     ):
         yield store
@@ -79,7 +79,6 @@ class InvoiceQuery(unittest.TestCase):
         self.assertEqual([m[1:] for m in engine.mails], [("CFO", "BUYER")])
 
     # GAP issue #119 item 2: BUYER has no contract, so the question opens no case for the buyer.
-    @unittest.expectedFailure
     def test_buyer_gets_a_case_to_answer(self):
         """The invoice query opens a BUYER case. SOP: none in the spec ([Judgment])."""
         engine = no_po_invoice()
@@ -107,7 +106,6 @@ class ShortageEscalation(unittest.TestCase):
         self.assertEqual([w[2]["allocated_to"] for w in engine.writes], ["scm_mgr@norvale.test"])
 
     # GAP issue #119 item 2: SC_MGR has no contract reading the escalation.
-    @unittest.expectedFailure
     def test_supply_chain_gets_a_case(self):
         """The escalation opens an SC_MGR case. SOP: none in the spec ([Judgment])."""
         engine = short_two_days()
@@ -203,7 +201,6 @@ class PlantEscalation(unittest.TestCase):
         self.assertIn(("QA_MGR", "PLANT_MGR"), [m[1:] for m in engine.mails])
 
     # GAP issue #119 item 2: PLANT_MGR has no contract to acknowledge or act.
-    @unittest.expectedFailure
     def test_plant_manager_gets_a_case(self):
         """The escalation opens a PLANT_MGR case. SOP: https://simplerqms.com/non-conformance/"""
         engine = Fake()
