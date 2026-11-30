@@ -20,3 +20,4 @@ Read README.md → docs/HANDOFF.md → docs/ARCHITECTURE.md before changing beha
 For code changes, completion notes should name affected A–L blocks, changed behavior, validation and remaining limits. Update architecture/docs only where the implementation or intended contract changed.
 - Employee behaviour (roles, triggers, decisions, messages) follows [docs/BEHAVIOUR.md](docs/BEHAVIOUR.md).
 - 180-day run work: follow `skills/run-180/SKILL.md` (shared by all agents; tracker = GitHub issues labelled `run-180`).
+- Using the engine or a run (not changing it): start at `cookbooks/README.md` and load only the recipe for your task.

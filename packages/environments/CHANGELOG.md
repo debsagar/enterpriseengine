@@ -12,6 +12,7 @@
 
 ### Added
 
+- `native/reference.py` builds a run's private answer key and scores an extractor against it; `cookbooks/` has runnable recipes and a records-only baseline.
 - `NORVALE_DECISION_MODEL=jev` lets JEV choose the action; code words it and holds every approval over a flag.
 - Questions and escalations open a case for the colleague asked, whose answer, with the role's own earlier decisions, is in the next decision's evidence.
 - Operating runs save the private end-of-day state to `business/private/truth/` for grading; `scenarios/norvale-180d.json`.

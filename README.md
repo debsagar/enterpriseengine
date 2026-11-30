@@ -65,6 +65,8 @@ uv run python scripts/check_versions.py
 - **Offline mode (`NORVALE_OFFLINE=1`):** Disables paid LLM API calls and routes role decisions through deterministic rules (`operating.offline_decision`).
 - **Live mode:** Connects to the Docker stack (ERPNext, Gitea, QMS, mail) and live model providers.
 
+Working recipes for people and coding agents: [cookbooks](cookbooks/README.md).
+
 ## Install and use from Python
 
 ```python
