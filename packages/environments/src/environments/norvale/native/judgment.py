@@ -121,6 +121,36 @@ def graded(sent, answer):
     return {**answer, "action": "request_info", "held_from": answer["action"], "reason": why, "message": why}
 
 
+def worded(sent, action, reason=None):
+    """The in-world answer for an action a decision model picked without writing text.
+
+    An approval never names a flag here, so graded() holds every approval over a code-found contradiction.
+    """
+    flags = sent["facts"]["flags"]
+    seen = sent["evidence"].get("observations", sent["evidence"])
+    found = [f["detail"] for f in flags[:3]]
+    if quote := seen.get("supplier_quote"):
+        found.append(
+            f"{seen.get('name')} from {seen.get('supplier')} for {seen.get('grand_total')} against quote "
+            f"{quote.get('name')} for {quote.get('grand_total')}"
+        )
+    if change := seen.get("requested_change"):
+        found.append(
+            f"{change['item_code']} reorder level {change.get('current_reorder_level', 0)} to "
+            f"{change['requested_reorder_level']}, {change.get('released_qty', 0)} released"
+        )
+    record = seen.get("record")
+    if isinstance(record, dict):
+        named = [record.get("name"), *record.get("orders", ()), *record.get("receipts", ())]
+        named += [f"{o['name']} due {o['due']}" for o in record.get("open_orders", ())]
+        found.append(", ".join(filter(None, named)))
+    found = [f for f in found if f]
+    reason = reason or f"{action.replace('_', ' ').capitalize()}, having checked the record."
+    if found:
+        reason += " " + "; ".join(found) + "."
+    return dict(action=action, reason=reason, message=reason, cites=["facts.flags"])
+
+
 def by_item(rows):
     """Lines summed per item, so a repeated line cannot hide from the comparison."""
     out = {}

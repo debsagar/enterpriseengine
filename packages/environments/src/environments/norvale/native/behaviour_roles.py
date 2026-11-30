@@ -10,7 +10,9 @@ import json
 from datetime import date
 
 from components.erp_client import ErpError
-from components.qms import CASE, INSPECTION, APIError
+from components.qms import CASE, INSPECTION, QMS, APIError
+
+from environments.norvale.native.long_run import SpendCeilingExceeded
 
 WINDOW_DAYS = 14  # repeated failures on one item count inside this window
 PREFIX = "case:"
@@ -28,30 +30,42 @@ def flagged(facts, *names):
 # ---------------------------------------------------------------- QA_MGR: non-conformances
 
 
-def qa_actor(engine, batch):
-    """The QA approver client on the QMS site that holds this lot's records (the site review() uses)."""
+def qa_actor(engine, batch, role="approver"):
+    """A client on the QMS site that holds this lot's records. Only QA acts as the approver; others read."""
     from environments.norvale.integrations.company_run.operating import Operating
 
     op = Operating(engine)
     lot = engine.company_erp.state["lots"][batch]
     lab = op.registered_lab(lot)
     primary = None if lab else op.primary_sample(lot)
+    if role == "reader":
+        return QMS(**(lab.cfg if lab else op.cfg)["qms_reader"])
     if lab:
         return lab.actor("approver")
     return primary.actor("approver") if primary else op.retest_actor("approver")
 
 
-def nonconformances(engine):
+def nonconformances(engine, role="approver"):
     """Every non-conformance on a lot with a recorded final outcome (rejected), read from the QMS."""
     rows = []
     for batch in sorted(engine.state.get("operating_lot_rejections", {})):
         item = engine.company_erp.state["lots"][batch]["item"]
-        found = qa_actor(engine, batch).list(
+        found = qa_actor(engine, batch, role).list(
             CASE,
             {"custom_qms_batch": batch},
             fields=("name", "creation", "modified", "status", "custom_failed_inspection"),
         )
-        rows += [{**row, "batch": batch, "item": item} for row in found]
+        # The QMS stamps the host's clock, so the first business day a role sees the record is its date.
+        seen = engine.state.setdefault("nonconformance_days", {})
+        rows += [
+            {
+                **row,
+                "batch": batch,
+                "item": item,
+                "creation": engine.dated(seen.setdefault(f"{batch}:{row['name']}", engine.day)),
+            }
+            for row in found
+        ]
     return rows
 
 
@@ -361,7 +375,7 @@ def shortage_escalate(engine, case, evidence, out):
 
 def design_trigger(engine):
     by_item = {}
-    for n in nonconformances(engine):
+    for n in nonconformances(engine, "reader"):
         if engine.day - day_of(engine, n["creation"]) <= WINDOW_DAYS:
             by_item.setdefault(n["item"], []).append(n)
     return [
@@ -375,7 +389,7 @@ def design_evidence(engine, case):
     item = case["record"]
     names = sorted(
         n["name"]
-        for n in nonconformances(engine)
+        for n in nonconformances(engine, "reader")
         if n["item"] == item and engine.day - day_of(engine, n["creation"]) <= WINDOW_DAYS
     )
     raised = [
@@ -472,6 +486,9 @@ CONTRACTS = [
         revisit=("keep_open", "escalate"),
         review_days=7,
         closes=("close",),
+        hold=dict(
+            actions=("close",), flags=("lot_outcome_not_final", "engineering_review_pending"), instead="keep_open"
+        ),
     ),
     contract(
         "invoice",
@@ -504,7 +521,168 @@ CONTRACTS = [
         "Released stock is short for planned work. Wait, reschedule other work, or escalate to supply chain.",
     ),
 ]
+
+
+# ---------------------------------------------------------------- answers to a question or an escalation
+
+
+def reply_trigger(asks, action):
+    def trigger(engine):
+        cases = engine.state.get("role_cases", {}).values()
+        return [
+            dict(record=c["record"], version=c["key"], asked_by=c["role"], asked=c["message"], case=c["key"])
+            for c in cases
+            if c["contract"] == asks and c["status"] == "decided" and c["action"] == action
+        ]
+
+    return trigger
+
+
+def reply_evidence(engine, case):
+    ctx, record = case["context"], dict(name=case["record"])
+    if case["contract"] == "invoice_answer":
+        invoice = engine.api["BUYER"].get("Purchase Invoice", case["record"])
+        record.update(
+            orders=sorted({r["purchase_order"] for r in invoice["items"] if r.get("purchase_order")}),
+            receipts=sorted({r["purchase_receipt"] for r in invoice["items"] if r.get("purchase_receipt")}),
+        )
+    if case["contract"] == "shortage_answer":
+        rows = engine.observe(
+            "BUYER", "Purchase Order", {"docstatus": 1, "per_received": ["<", 100]}, ["name", "schedule_date"]
+        )
+        lines = [(r, engine.api["BUYER"].get("Purchase Order", r["name"])) for r in rows]
+        record["open_orders"] = [
+            dict(
+                name=r["name"],
+                due=line.get("expected_delivery_date") or line.get("schedule_date") or r["schedule_date"],
+            )
+            for r, order in lines
+            for line in order["items"]
+            if line["item_code"] == case["record"]
+            and line["qty"] > (line.get("received_qty") or 0)
+            and not engine.purchase_unavailable(order)
+        ]
+    return dict(record=record, asked_by=ctx["asked_by"], asked=ctx["asked"])
+
+
+def reply_facts(evidence, today):
+    flags, record = [], evidence["record"]
+    if "orders" in record and not (record["orders"] and record["receipts"]):
+        flags.append(dict(flag="no_supporting_record", detail=f"{record['name']} has no order or receipt behind it"))
+    if "open_orders" in record:
+        if not record["open_orders"]:
+            flags.append(dict(flag="nothing_on_order", detail=f"no open purchase order covers {record['name']}"))
+        for order in record["open_orders"]:
+            if order["due"] and order["due"] < today:
+                flags.append(dict(flag="delivery_overdue", detail=f"{order['name']} was due {order['due']}"))
+    return dict(flags=flags)
+
+
+def invoice_answer_rule(evidence):
+    facts, record = evidence["facts"], evidence["record"]
+    if flagged(facts, "no_supporting_record"):
+        return "cannot_confirm", f"{record['name']} has no order and receipt behind it; return it to the supplier."
+    return "confirm", f"{record['name']} belongs to {', '.join(record['orders'] + record['receipts'])}."
+
+
+def shortage_answer_rule(evidence):
+    facts, orders = evidence["facts"], evidence["record"]["open_orders"]
+    if flagged(facts, "nothing_on_order"):
+        return "buy_now", f"Nothing is on order for {evidence['record']['name']}; purchasing must order it."
+    due = ", ".join(f"{o['name']} due {o['due']}" for o in orders)
+    return ("chase_supplier", f"Late: {due}.") if flagged(facts, "delivery_overdue") else ("await_delivery", f"{due}.")
+
+
+def quality_answer_rule(evidence):
+    return "investigate_cause", f"Find the common cause behind {evidence['record']['name']} before closing it."
+
+
+def reply_mail(engine, case, evidence, out):
+    ctx = case["context"]
+    engine.notify(
+        "answer:" + case["key"],
+        case["role"],
+        ctx["asked_by"],
+        f"Re: {case['record']}",
+        f"{case['record']}: {out['action'].replace('_', ' ')}.",
+        out["message"],
+    )
+
+
+def answers(name, role, owns, asks, action, choices, rule, escalates_to, question):
+    return contract(
+        name,
+        role,
+        owns,
+        reply_trigger(asks, action),
+        reply_evidence,
+        reply_facts,
+        dict.fromkeys(choices, reply_mail),
+        rule,
+        2,
+        escalates_to,
+        question,
+        one_per_version=True,
+    )
+
+
+CONTRACTS += [
+    answers(
+        "invoice_answer",
+        "BUYER_CHEM",
+        "Purchase Invoice",
+        "invoice",
+        "request_info",
+        ("confirm", "cannot_confirm"),
+        invoice_answer_rule,
+        "SC_MGR",
+        "Finance asks about this supplier invoice. Confirm what it belongs to, or say it cannot be confirmed.",
+    ),
+    answers(
+        "shortage_answer",
+        "SC_MGR",
+        "Item",
+        "shortage",
+        "escalate",
+        ("await_delivery", "chase_supplier", "buy_now"),
+        shortage_answer_rule,
+        "COO",
+        "Planning is short of this item. Tell it to await delivery, chase the supplier, or say it must be bought now.",
+    ),
+    answers(
+        "quality_answer",
+        "PLANT_MGR",
+        "Non Conformance",
+        "nonconformance",
+        "escalate",
+        ("investigate_cause", "accept_and_close"),
+        quality_answer_rule,
+        "COO",
+        "Quality escalated repeated failures. Ask for the cause to be investigated, or accept closing this record.",
+    ),
+]
 BY_NAME = {c["name"]: c for c in CONTRACTS}
+
+
+def context(engine, case):
+    """What this employee remembers, has been told and can see of the company. No private truth, no future."""
+    others = [c for c in engine.state["role_cases"].values() if c["status"] == "decided" and c["key"] != case["key"]]
+    others.sort(key=lambda c: c["decided"])
+    asked = {c["key"] for c in others if c["role"] == case["role"]}
+    item = case["context"].get("item", case["record"])
+    mine = [c for c in others if c["role"] == case["role"] and item in (c["record"], c["context"].get("item"))]
+    told = [c for c in others if c["context"].get("case") in asked and c["record"] == case["record"]]
+    if case["context"].get("item"):  # quality hears engineering's decision on the same item
+        told += [c for c in others if c["contract"] == "design_change" and c["record"] == item and c not in told]
+    live = [c for c in engine.state["role_cases"].values() if c["status"] in ("open", "escalated")]
+    return dict(
+        earlier_decisions=[
+            dict(day=engine.dated(c["decided"]), record=c["record"], action=c["action"], reason=c["reason"])
+            for c in mine[-5:]
+        ],
+        inbox=[dict(day=engine.dated(c["decided"]), sender=c["role"], text=c["message"]) for c in told[-5:]],
+        my_open_cases=sum(c["role"] == case["role"] for c in live),
+    )
 
 
 def offline_rule(key, evidence):
@@ -525,7 +703,8 @@ def open_cases(engine, c, cases):
         latest = max(mine, key=lambda x: x["opened"], default=None)
         version = rec["version"]
         if (
-            latest
+            not c.get("one_per_version")
+            and latest
             and latest.get("action") in c.get("revisit", ())
             and engine.day - latest["decided"] >= c.get("review_days", 7)
         ):
@@ -552,7 +731,12 @@ def open_cases(engine, c, cases):
 def decide(engine, c, case):
     evidence = c["evidence"](engine, case)
     evidence["facts"] = c["facts"](evidence, engine.date())
+    evidence["context"] = context(engine, case)
     out = engine.choose(PREFIX + case["key"], c["role"], evidence, c["question"], actions=list(c["actions"]))
+    hold = c.get("hold")
+    if hold and out["action"] in hold["actions"] and flagged(evidence["facts"], *hold["flags"]):
+        names = ", ".join(f["flag"].replace("_", " ") for f in evidence["facts"]["flags"] if f["flag"] in hold["flags"])
+        out = dict(action=hold["instead"], reason=f"Not yet: {names}.", message=f"Not yet: {names}.")
     if out["action"] not in c["actions"]:
         raise ValueError(f"{c['role']} chose {out['action']!r}, which is not one of {list(c['actions'])}")
     out = {**out, "message": out.get("message") or out["reason"]}
@@ -593,6 +777,8 @@ def run(engine):
         for case in [x for x in cases.values() if x["contract"] == c["name"] and x["status"] in live]:
             try:
                 decide(engine, c, case)
+            except SpendCeilingExceeded:
+                raise  # the owner's limit stops the run; it is not a case to retry
             except (
                 RuntimeError,
                 OSError,

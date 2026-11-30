@@ -57,6 +57,8 @@ config = dict(DEFAULT_CONFIG, company_authority='integrations.company_run.author
     **(dict(company_operating=True, supplier_quality=True) if os.environ.get('NORVALE_COMPANY_OPERATING') == '1'
        else dict(maintenance_units=24, maintenance_days=1)))
 config.update(settings)
+if config.get('company_operating') and os.environ.get('NORVALE_BEHAVIOUR_ROLES') == '1':
+    config['behaviour_roles'] = True
 e = initialize(sys.argv[1], config)
 e.step('seed')
 PY

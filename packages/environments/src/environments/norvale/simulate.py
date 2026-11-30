@@ -13,7 +13,13 @@ from .native.long_run import PreflightError, preflight
 from .paths import CHECKOUT, PACKAGE, RUN_ARCHIVE, SOURCE_LAYOUT
 
 # Withheld from every child process of an offline run.
-PROVIDER_SETTINGS = ("TYPESAFE_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "NORVALE_COMMS_MODEL")
+PROVIDER_SETTINGS = (
+    "TYPESAFE_API_KEY",
+    "OPENAI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "NORVALE_COMMS_MODEL",
+    "NORVALE_DECISION_MODEL",
+)
 
 
 def load_scenario(path):
