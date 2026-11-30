@@ -104,6 +104,45 @@ class Launch(TestCase):
         self.assertIn("return it to the supplier", seen["inbox"][0]["text"])
         self.assertEqual(seen["earlier_decisions"][0]["action"], "request_info")
 
+    def test_a_jev_reply_names_the_order_and_date(self):
+        usage = {"input_tokens": 1, "output_tokens": 0}
+        evidence = dict(record=dict(name="RM", open_orders=[dict(name="PO-1", due="2027-01-12")]), facts=dict(flags=[]))
+        routed = dict(judgment=True, probability=1.0)
+        env = dict(NORVALE_DECISION_MODEL="jev", TYPESAFE_API_KEY="k", NORVALE_JEV_USD_PER_MTOK="0.042")
+        for offered in ("await_delivery", "chase_supplier"):  # the rule's action, and one the rule would not take
+            reply = {"answers": {"action": {"choice": offered}}, "usage": usage}
+            with (
+                patch.dict("os.environ", env, clear=True),
+                patch.object(router, "route", return_value=routed),
+                patch.object(router, "provider_json", return_value=reply),
+            ):
+                key = "case:shortage_answer:RM:" + offered
+                out = self.engine().choose(key, "SC_MGR", evidence, "q", actions=["await_delivery", "chase_supplier"])
+            self.assertIn("PO-1 due 2027-01-12", out["message"])
+
+    def test_a_refused_jev_reply_still_counts_as_spend(self):
+        paid = Mock()
+        prompt = dict(judgment.prompt("CFO", "2027-01-01", {}, "q"), actions=["hold"])
+        reply = {"answers": {"action": {"choice": "nonsense"}}}
+        with patch.dict("os.environ", TYPESAFE_API_KEY="k"), patch.object(router, "provider_json", return_value=reply):
+            with self.assertRaises(ValueError):
+                router.choose(prompt, after=paid)
+        paid.assert_called_once()
+
+    def test_only_an_outstanding_line_counts_as_incoming(self):
+        e = Fake()
+        e.purchase_unavailable = lambda order: False
+        line = dict(item_code="RM", qty=5, received_qty=0, schedule_date="2027-01-05")
+        e.rows["Purchase Order"] = [dict(name="PO-1", schedule_date="2027-01-05")]
+        case = dict(contract="shortage_answer", record="RM", context=dict(asked_by="PLANNER", asked="?"))
+        for change, expected in (
+            (dict(expected_delivery_date="2027-01-12"), ["2027-01-12"]),
+            (dict(received_qty=5), []),
+        ):
+            e.api["BUYER"] = Mock(get=Mock(return_value=dict(items=[dict(line, **change)])))
+            found = roles.reply_evidence(e, case)["record"]["open_orders"]
+            self.assertEqual([o["due"] for o in found], expected)
+
     def test_the_end_of_day_state_is_kept_for_grading(self):
         with TemporaryDirectory() as folder:
             e = Mock(run=Path(folder), config={"seed": 42}, state={"lots": 1}, dated=lambda n: "2027-01-01")

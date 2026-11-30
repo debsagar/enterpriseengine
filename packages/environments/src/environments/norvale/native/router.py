@@ -94,7 +94,7 @@ ACTIONS = {
 }
 
 
-def choose(prompt, on_attempt=None):
+def choose(prompt, on_attempt=None, after=None):
     """JEV picks one listed action. It writes no text; code supplies the reason."""
     if not os.environ.get("TYPESAFE_API_KEY"):
         raise RuntimeError("Set TYPESAFE_API_KEY before generation")
@@ -117,6 +117,8 @@ def choose(prompt, on_attempt=None):
     )
     request.add_unredirected_header("Authorization", "Bearer " + os.environ["TYPESAFE_API_KEY"])
     raw = provider_json("JEV", request, on_attempt)
+    if after:
+        after(raw)  # a paid reply counts against the ceiling even when its answer is refused below
     if raw["answers"]["action"]["choice"] not in actions:
         raise ValueError("JEV chose an action that was not offered")
     return {"request": body, "response": raw, "action": raw["answers"]["action"]["choice"]}

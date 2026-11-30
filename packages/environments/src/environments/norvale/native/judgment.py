@@ -127,14 +127,27 @@ def worded(sent, action, reason=None):
     An approval never names a flag here, so graded() holds every approval over a code-found contradiction.
     """
     flags = sent["facts"]["flags"]
-    if reason is None:
-        found = "; ".join(f["detail"] for f in flags[:3])
-        if action in APPROVALS:
-            reason = "The records agree and support it."
-        elif found:
-            reason = f"Checked the records: {found}."
-        else:
-            reason = "The records do not settle this yet."
+    seen = sent["evidence"].get("observations", sent["evidence"])
+    found = [f["detail"] for f in flags[:3]]
+    if quote := seen.get("supplier_quote"):
+        found.append(
+            f"{seen.get('name')} from {seen.get('supplier')} for {seen.get('grand_total')} against quote "
+            f"{quote.get('name')} for {quote.get('grand_total')}"
+        )
+    if change := seen.get("requested_change"):
+        found.append(
+            f"{change['item_code']} reorder level {change.get('current_reorder_level', 0)} to "
+            f"{change['requested_reorder_level']}, {change.get('released_qty', 0)} released"
+        )
+    record = seen.get("record")
+    if isinstance(record, dict):
+        named = [record.get("name"), *record.get("orders", ()), *record.get("receipts", ())]
+        named += [f"{o['name']} due {o['due']}" for o in record.get("open_orders", ())]
+        found.append(", ".join(filter(None, named)))
+    found = [f for f in found if f]
+    reason = reason or f"{action.replace('_', ' ').capitalize()}, having checked the record."
+    if found:
+        reason += " " + "; ".join(found) + "."
     return dict(action=action, reason=reason, message=reason, cites=["facts.flags"])
 
 

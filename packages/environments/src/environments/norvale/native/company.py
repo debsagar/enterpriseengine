@@ -493,10 +493,20 @@ class Engine:
             from environments.norvale.native import router
 
             long_run.check_spend(self.state)
-            picked = router.choose(prompt, lambda attempt: self.log("jev_http_attempt", attempt=attempt))
+            picked = router.choose(
+                prompt,
+                lambda attempt: self.log("jev_http_attempt", attempt=attempt),
+                after=lambda raw: long_run.record_spend(self, "jev", raw),
+            )
             self.log("jev_choice", role=role, **picked)
-            long_run.record_spend(self, "jev", picked["response"])
-            answer, mode = judgment.worded(prompt, picked["action"]), "jev"
+            reason = None
+            if key.startswith("case:"):
+                from environments.norvale.native import behaviour_roles
+
+                # The written rule's words name the records and dates, and fit only the rule's own action.
+                action, text = behaviour_roles.offline_rule(key, evidence["observations"])
+                reason = text if action == picked["action"] else None
+            answer, mode = judgment.worded(prompt, picked["action"], reason), "jev"
         else:
             answer = judgment.complete(
                 prompt,
