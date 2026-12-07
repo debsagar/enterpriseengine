@@ -1,6 +1,6 @@
 # Demo tabs
 
-Four self-contained views for a reader with zero context. All work offline: no services, credentials or paid model calls.
+Five self-contained views for a reader with zero context. All work offline: no services, credentials or paid model calls.
 
 ## How to open
 
@@ -14,7 +14,7 @@ Four self-contained views for a reader with zero context. All work offline: no s
 
   `docs/notebooks/Behavior.ipynb` lists its own dependencies in [`docs/notebooks/requirements.txt`](../docs/notebooks/requirements.txt). Notebooks are read-only views of saved data.
 
-## The four tabs
+## The five tabs
 
 | # | Tab | What it proves |
 |---|---|---|
@@ -22,6 +22,7 @@ Four self-contained views for a reader with zero context. All work offline: no s
 | 2 | [`data-viewer.html`](data-viewer.html) | **120-day verified baseline + 8-app stack preview.** Browse the frozen Jan–Apr 2027 records from ERPNext, Gitea and email, and a separate days 1–13 preview of the in-progress 8-application stack. The preview is not a verified run. |
 | 3 | [`../docs/notebooks/Behavior.ipynb`](../docs/notebooks/Behavior.ipynb) · [HTML](../docs/notebooks/Behavior.html) | **120-day business behavior.** Orders, production, purchasing, maintenance and decisions from the actual records, with explanations directly beneath each table. |
 | 4 | [`engine_ontology_and_apis.ipynb`](engine_ontology_and_apis.ipynb) · [HTML](engine_ontology_and_apis.html) | **Engine ontology & 31 public API members.** What the engine owns versus components, a live `Engine.fork()` with identical pre-fork history and divergent outcomes, and the same engine driving more than one company (Norvale, Managed Services, `process.tank`). |
+| 5 | [`harness-vision.html`](harness-vision.html) | **The end goal (target vision, not yet built).** Explains why we run on real business software instead of hand-made schemas, and the Input → Output pipeline for blindly extracting an enterprise ontology and temporal world model before real client data arrives. |
 
 ## What the demos do not claim
 
