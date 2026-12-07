@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnterpriseEngine — The End Goal: Ontology Extraction Harness &amp; World Model</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --surface: #131a26;
+    --surface-2: #182132;
+    --surface-3: #1e293b;
+    --border: #243045;
+    --border-strong: #33415a;
+    --text: #eef2f8;
+    --text-2: #c5cfdd;
+    --muted: #8b9ab0;
+    --faint: #5d6b80;
+    --accent: #3b82f6;
+    --accent-2: #60a5fa;
+    --accent-soft: rgba(59,130,246,.13);
+    --green: #10b981;
+    --green-2: #34d399;
+    --green-soft: rgba(16,185,129,.13);
+    --amber: #f59e0b;
+    --amber-2: #fbbf24;
+    --amber-soft: rgba(245,158,11,.13);
+    --red: #ef4444;
+    --red-2: #f87171;
+    --red-soft: rgba(239,68,68,.13);
+    --purple: #a855f7;
+    --purple-2: #c084fc;
+    --purple-soft: rgba(168,85,247,.13);
+    --radius: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 500px at 85% -10%, rgba(245,158,11,.08), transparent 60%),
+      radial-gradient(900px 420px at -10% 10%, rgba(59,130,246,.08), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.55;
+    padding: 40px 40px 64px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  code {
+    font-family: var(--mono);
+    font-size: .88em;
+    color: var(--text-2);
+    background: var(--surface-3);
+    padding: 2px 6px;
+    border-radius: 5px;
+  }
+
+  /* ---------- Header ---------- */
+  header { margin-bottom: 36px; }
+  .eyebrow {
+    font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--amber-2); margin-bottom: 10px;
+  }
+  h1 { margin: 0; font-size: 38px; line-height: 1.12; letter-spacing: -0.025em; font-weight: 750; }
+  .lede { color: var(--text-2); margin: 14px 0 0; font-size: 17.5px; max-width: 980px; }
+  .lede strong { color: var(--text); font-weight: 650; }
+
+  .badge-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12.5px; font-weight: 650; letter-spacing: .01em;
+    padding: 6px 12px; border-radius: 999px; border: 1px solid; white-space: nowrap;
+  }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .badge.green { color: var(--green-2); border-color: rgba(16,185,129,.35); background: var(--green-soft); }
+  .badge.blue { color: var(--accent-2); border-color: rgba(59,130,246,.35); background: var(--accent-soft); }
+  .badge.amber { color: var(--amber-2); border-color: rgba(245,158,11,.35); background: var(--amber-soft); }
+  .badge.purple { color: var(--purple-2); border-color: rgba(168,85,247,.35); background: var(--purple-soft); }
+
+  .callout {
+    margin-top: 22px;
+    background: linear-gradient(90deg, rgba(245,158,11,.10), rgba(19,26,38,.95));
+    border: 1px solid rgba(245,158,11,.35);
+    border-left: 4px solid var(--amber);
+    border-radius: var(--radius);
+    padding: 15px 20px;
+    font-size: 14.5px;
+    color: var(--text-2);
+  }
+  .callout strong { color: var(--amber-2); }
+
+  /* ---------- Section headers ---------- */
+  section { margin-top: 48px; }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
+  .sec-num {
+    font-size: 13px; font-weight: 750; color: var(--accent-2);
+    background: var(--accent-soft); border: 1px solid rgba(59,130,246,.3);
+    border-radius: 8px; padding: 3px 10px; letter-spacing: .04em;
+  }
+  h2 { margin: 0; font-size: 23px; letter-spacing: -0.015em; font-weight: 700; }
+  .sec-sub { color: var(--muted); font-size: 14.5px; margin: 4px 0 0; flex-basis: 100%; }
+
+  /* ---------- Contrast cards ---------- */
+  .contrast {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+  }
+  @media (max-width: 860px) { .contrast { grid-template-columns: 1fr; } }
+  .c-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+  }
+  .c-card.bad { border-top: 3px solid var(--red); }
+  .c-card.good { border-top: 3px solid var(--green); }
+  .c-kicker {
+    font-size: 11.5px; font-weight: 750; text-transform: uppercase; letter-spacing: .1em;
+    margin-bottom: 8px;
+  }
+  .c-card.bad .c-kicker { color: var(--red-2); }
+  .c-card.good .c-kicker { color: var(--green-2); }
+  .c-card h3 { margin: 0 0 12px; font-size: 18px; }
+  .c-list { margin: 0; padding-left: 18px; color: var(--text-2); font-size: 14.5px; }
+  .c-list li { margin-bottom: 8px; }
+  .c-list li:last-child { margin-bottom: 0; }
+  .c-verdict {
+    margin-top: 16px; padding: 11px 14px; border-radius: 10px; font-size: 13.5px; font-weight: 550;
+  }
+  .c-card.bad .c-verdict { background: var(--red-soft); color: #fecaca; border: 1px solid rgba(239,68,68,.25); }
+  .c-card.good .c-verdict { background: var(--green-soft); color: #a7f3d0; border: 1px solid rgba(16,185,129,.25); }
+
+  /* ---------- Interactive 5-step pipeline ---------- */
+  .steps-bar {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+  }
+  @media (max-width: 980px) { .steps-bar { grid-template-columns: 1fr 1fr; } }
+  .step-btn {
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 15px 16px;
+    color: var(--text);
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, transform .12s ease;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .step-btn:hover { border-color: var(--accent-2); background: var(--surface-2); }
+  .step-btn[aria-selected="true"] {
+    border-color: var(--accent-2);
+    background: var(--surface-2);
+    box-shadow: 0 0 0 2px rgba(59,130,246,.22);
+  }
+  .step-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .step-num { font-size: 11.5px; font-weight: 750; color: var(--accent-2); letter-spacing: .06em; text-transform: uppercase; }
+  .mini-tag {
+    font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; border: 1px solid;
+  }
+  .mini-tag.built { color: var(--green-2); border-color: rgba(16,185,129,.35); background: var(--green-soft); }
+  .mini-tag.target { color: var(--amber-2); border-color: rgba(245,158,11,.35); background: var(--amber-soft); }
+  .step-title { font-size: 14.5px; font-weight: 680; line-height: 1.3; }
+  .step-sub { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+
+  .ipo-panel {
+    margin-top: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+  }
+  .ipo-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+  }
+  .ipo-head h3 { margin: 0; font-size: 20px; }
+  .ipo-nav { display: flex; gap: 8px; align-items: center; }
+  .nav-btn {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong);
+    border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .nav-btn:hover { border-color: var(--accent-2); }
+  .ipo-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px;
+  }
+  @media (max-width: 860px) { .ipo-grid { grid-template-columns: 1fr; } }
+  .ipo-col {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 15px 16px;
+  }
+  .ipo-label {
+    font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .1em;
+    margin-bottom: 8px;
+  }
+  .ipo-col.in .ipo-label { color: var(--accent-2); }
+  .ipo-col.proc .ipo-label { color: var(--purple-2); }
+  .ipo-col.out .ipo-label { color: var(--green-2); }
+  .ipo-col p { margin: 0; font-size: 14px; color: var(--text-2); }
+  .ipo-why {
+    margin-top: 14px; padding: 12px 15px; border-radius: 10px;
+    background: rgba(59,130,246,.08); border-left: 3px solid var(--accent);
+    font-size: 13.5px; color: var(--text-2);
+  }
+  .ipo-why strong { color: var(--text); }
+
+  /* ---------- Worked Example Table ---------- */
+  .worked-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .worked-q {
+    padding: 16px 22px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+    font-size: 15px;
+    color: var(--text);
+  }
+  .worked-q span { color: var(--accent-2); font-weight: 700; margin-right: 8px; text-transform: uppercase; font-size: 12px; letter-spacing: .08em; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th {
+    text-align: left; padding: 13px 18px; background: #101622;
+    color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .07em;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 15px 18px; vertical-align: top; border-bottom: 1px solid var(--border); color: var(--text-2);
+  }
+  tr:last-child td { border-bottom: none; }
+  td strong { color: var(--text); display: block; margin-bottom: 4px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip {
+    font-size: 11.5px; font-family: var(--mono);
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    padding: 2px 8px; border-radius: 6px; color: var(--text);
+  }
+
+  footer {
+    margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--border);
+    font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">EnterpriseEngine · Final Tab · The Actual End Goal</div>
+    <h1>Building &amp; Grading an Enterprise Ontology Extraction Harness</h1>
+    <p class="lede">
+      Today's real-software simulation is <strong>not the final product</strong>—it is the authentic proof-of-concept testbed we need to build and blindly evaluate an <strong>ontology extraction harness</strong> and <strong>temporal enterprise world model</strong> before real client production data arrives.
+    </p>
+    <div class="badge-row">
+      <span class="badge amber">Target Vision · Extraction Harness &amp; World Model Not Yet Built</span>
+      <span class="badge green">Built Today · Real-Software PoC Data Generator</span>
+      <span class="badge blue">Evaluation Contract · Blind Records-Only Input vs. Private Ground Truth</span>
+    </div>
+    <div class="callout">
+      <strong>Honest scope boundary:</strong> No extraction harness or world-model benchmark score is claimed today. This page shows <em>why</em> we generated authentic cross-system records in real applications first, and the exact Input → Output pipeline those records are designed to evaluate next.
+    </div>
+  </header>
+
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2>Why Real Business Software Instead of Hand-Made Schemas?</h2>
+      <p class="sec-sub">To evaluate an ontology extractor honestly before real client data arrives, the test data has to be as fragmented and unforgiving as a real company's stack.</p>
+    </div>
+    <div class="contrast">
+      <div class="c-card bad">
+        <div class="c-kicker">What fails in the real world</div>
+        <h3>Hand-Made Synthetic Schemas</h3>
+        <ul class="c-list">
+          <li>You invent the tables yourself, so every join key is clean and consistent by construction.</li>
+          <li>No separate databases, no native ID conventions, no mismatched timestamps or human text threads.</li>
+          <li>Easy to accidentally bake the answer into the schema—making an extractor look 99% accurate in the lab.</li>
+        </ul>
+        <div class="c-verdict">Result: Passes toy benchmarks, then breaks immediately when pointed at a real client's ERP + MES + QMS + email.</div>
+      </div>
+      <div class="c-card good">
+        <div class="c-kicker">Our PoC strategy</div>
+        <h3>Real Software Running a Synthetic Company</h3>
+        <ul class="c-list">
+          <li>Real apps own their own tables and IDs: ERPNext, Odoo MES, QMS, InvenTree PLM, Gitea, Matrix, Mail, and Calendar.</li>
+          <li>Records are snapshotted daily into a shared Delta lake—the <strong>only</strong> input the extraction harness is allowed to read.</li>
+          <li>The simulator keeps a strictly <strong>private ground truth</strong> (hidden regimes, true causal chains, exact policy versions) used solely to grade the harness.</li>
+        </ul>
+        <div class="c-verdict">Result: A realistic, blind PoC evaluation harness we can iterate on today—and swap to real client databases once proven.</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2>From Raw Enterprise Tables to World-Model Decisions (Input → Output)</h2>
+      <p class="sec-sub">Click any stage (or use ← / → keys) to inspect its exact inputs, what happens, its outputs, and whether it is built today or targeted next.</p>
+    </div>
+
+    <div class="steps-bar" role="tablist" aria-label="Target Pipeline">
+      <button class="step-btn" role="tab" aria-selected="true" data-step="0">
+        <div class="step-top"><span class="step-num">Step 1</span><span class="mini-tag built">Built Today</span></div>
+        <div class="step-title">Real Apps → Daily Lake</div>
+        <div class="step-sub">Independent databases snapshotted into Delta tables</div>
+      </button>
+      <button class="step-btn" role="tab" aria-selected="false" data-step="1">
+        <div class="step-top"><span class="step-num">Step 2</span><span class="mini-tag target">Target Next</span></div>
+        <div class="step-title">Blind Extraction Harness</div>
+        <div class="step-sub">Reconstruct ontology &amp; links from records alone</div>
+      </button>
+      <button class="step-btn" role="tab" aria-selected="false" data-step="2">
+        <div class="step-top"><span class="step-num">Step 3</span><span class="mini-tag target">Target Next</span></div>
+        <div class="step-title">Blind Ground-Truth Grading</div>
+        <div class="step-sub">Score extracted graph against private truth</div>
+      </button>
+      <button class="step-btn" role="tab" aria-selected="false" data-step="3">
+        <div class="step-top"><span class="step-num">Step 4</span><span class="mini-tag target">Target Next</span></div>
+        <div class="step-title">Temporal World Model</div>
+        <div class="step-sub">Daily snapshots + actions + constraints</div>
+      </button>
+      <button class="step-btn" role="tab" aria-selected="false" data-step="4">
+        <div class="step-top"><span class="step-num">Step 5</span><span class="mini-tag target">Target Next</span></div>
+        <div class="step-title">Replay, Solvers &amp; Gating</div>
+        <div class="step-sub">Test policies safely before touching prod</div>
+      </button>
+    </div>
+
+    <div class="ipo-panel" id="ipo-panel" aria-live="polite"></div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2>Worked Example: What the Harness Must Reconstruct Blindly</h2>
+      <p class="sec-sub">A concrete illustration of how fragmented records from real apps become a graded ontology and, ultimately, a testable policy fork.</p>
+    </div>
+
+    <div class="worked-wrap">
+      <div class="worked-q">
+        <span>Sample Question</span>
+        "Why did batch <code>NV-97c4</code> stall, which customer order is at risk, and what changes if we raise the expedite approval cap from $100 to $200?"
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:33%">1 · Raw Observable Inputs (What the Harness Sees)</th>
+            <th style="width:34%">2 · Extracted Ontology &amp; Causal Chain (Target Output)</th>
+            <th style="width:33%">3 · Blind Grading &amp; World-Model Payoff</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <strong>Fragmented across 5 separate systems</strong>
+              ERPNext Sales Order (<code>SAL-ORD-...</code>), Odoo MES Manufacturing Order, QMS Inspection + Non-Conformance (<code>QA-NC-00005</code>), Matrix QA chat message, and Buyer ↔ Manager approval email.
+              <div class="pill-row">
+                <span class="chip">No hidden state</span>
+                <span class="chip">No shared foreign keys</span>
+              </div>
+            </td>
+            <td>
+              <strong>Source-grounded enterprise graph</strong>
+              Links Customer → Sales Order → Work Order → Batch <code>NV-97c4</code> → Failed Inspection → Non-Conformance → Pending Expedite Request, citing exact native row IDs and the effective approval policy version at that timestamp.
+              <div class="pill-row">
+                <span class="chip">Entities &amp; links</span>
+                <span class="chip">Dated policy rules</span>
+              </div>
+            </td>
+            <td>
+              <strong>Graded blindly against simulator truth</strong>
+              Scorer checks whether the harness found the true root cause, respected time cutoffs (no future leakage), and flagged any ambiguous links for human owner sign-off—without ever seeing the private answer key.
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <strong>Daily dated lake snapshots</strong>
+              Versioned snapshots of open orders, inventory, shift schedules, and active approval caps as of business minute <code>T</code>.
+            </td>
+            <td>
+              <strong>Actionable temporal state</strong>
+              Translates the extracted graph + constraints into a runnable shadow-twin checkpoint ready for <code>Engine.fork()</code>.
+            </td>
+            <td>
+              <strong>Safe counterfactual policy replay</strong>
+              Forks minute <code>T</code> into $100 vs. $200 cap branches, runs exact constraint checks, and proves row-by-row which policy clears the backlog without increasing rule violations.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <div>EnterpriseEngine · PoC Data Generation → Blind Ontology Extraction → Temporal World Model</div>
+    <div>Note: Steps 2–5 describe the target architecture this PoC data generation is built to evaluate; they are not yet implemented.</div>
+  </footer>
+
+</div>
+
+<script>
+const STEPS = [
+  {
+    title: "Step 1 · Real Software & Daily Lake Snapshots",
+    status: "Built Today (PoC Data Generator)",
+    statusClass: "green",
+    input: "A simulated company (starting with Norvale) running day-by-day on a shared clock with real employee roles, shifts, orders, equipment wear, and authority rules.",
+    process: "Employees execute actions through real business applications (ERPNext, Odoo MES, QMS, InvenTree PLM, Gitea, Matrix, Mail, Calendar). Independent read-only collectors snapshot changed records into a dated Delta data lake.",
+    output: "Authentic, fragmented native tables with real application IDs and timestamps (2,357 records across 8 apps in the Days 1–13 preview; 120-day verified baseline on ERPNext + Gitea + Email) plus a strictly separate private ground-truth log.",
+    why: "Gives us real-software messiness on day one—so we can develop and stress-test an extraction harness before signing off on real client database access."
+  },
+  {
+    title: "Step 2 · Blind Ontology Extraction Harness",
+    status: "Target Next (Not Yet Built)",
+    statusClass: "amber",
+    input: "ONLY the observable Delta lake tables and documents (ERP, MES, QMS, PLM, tickets, mail, chat, calendar). Zero access to simulator internals or private crosswalks.",
+    process: "Indexes technical assets and lineage, reconciles independent native IDs across apps, and extracts entities (equipment, products, recipes, roles, policies, decision history) into a growing enterprise knowledge and process graph. Routes uncertain or conflicting records to human owners with source-backed proposals.",
+    output: "A structured, source-cited Enterprise Ontology & Process Graph where every node, link, and inferred policy points back to supporting native rows.",
+    why: "Proves we can automatically reconstruct how a company actually operates from its real fragmented databases—without hand-coding the ontology for each new client."
+  },
+  {
+    title: "Step 3 · Blind Evaluation & Ground-Truth Grading",
+    status: "In Progress / Target Next",
+    statusClass: "amber",
+    input: "The harness's extracted ontology, cross-system links, and answers to temporal business questions (e.g., 'as of day 14, what is blocked and why?').",
+    process: "Compares the harness's outputs against the simulator's private ground truth across easy factual, cross-system temporal, and hard insufficient-evidence questions (where 'unresolved' is the right answer).",
+    output: "Objective accuracy, lineage-citation, and leakage scores—exposing exactly where the extractor hallucinates, misses links, or breaks on schema quirks.",
+    why: "With real client data you rarely have a complete ground-truth answer key. Our PoC simulator gives us an exact grading oracle to iterate rapidly before real deployment."
+  },
+  {
+    title: "Step 4 · Temporal Enterprise World Model",
+    status: "Target Next (Not Yet Built)",
+    statusClass: "amber",
+    input: "Daily dated state snapshots from the lake + the validated enterprise ontology + available role actions, hard constraints, and external events.",
+    process: "Assembles an executable temporal model of the company's current operational state—linking equipment, inventory, orders, shifts, approval mandates, and versioned expert procedures.",
+    output: "An inspectable shadow twin of the company at any chosen point in time, ready to simulate forward under real operational constraints.",
+    why: "Bridges static BI dashboards (which only look backward) to an actionable operational model grounded in real records and constraints."
+  },
+  {
+    title: "Step 5 · Policy Replay, Exact Solvers & Gated Decisions",
+    status: "Target Next (Not Yet Built)",
+    statusClass: "amber",
+    input: "A frozen historical quarter (or live shadow snapshot), candidate policy/decision changes, and explicit business/compliance rules.",
+    process: "Forks the timeline (Engine.fork()) to compare candidate policies side-by-side, pairs agents with exact constraint checkers/solvers, turns reviewed expert runs into versioned procedures, and blocks any candidate change that increases rule violations.",
+    output: "Auditable, row-by-row comparisons of alternative decisions—with full provenance across passages, calculations, execution steps, approvers, and model/policy versions.",
+    why: "Turns enterprise AI from unverified chat answers into a safe flight simulator for real operational decisions."
+  }
+];
+
+let current = 0;
+
+function renderStep(idx) {
+  current = (idx + STEPS.length) % STEPS.length;
+  const s = STEPS[current];
+  document.querySelectorAll(".step-btn").forEach((b, i) => {
+    b.setAttribute("aria-selected", i === current ? "true" : "false");
+  });
+  document.getElementById("ipo-panel").innerHTML = `
+    <div class="ipo-head">
+      <div>
+        <h3>${s.title}</h3>
+        <div style="margin-top:6px"><span class="badge ${s.statusClass}">${s.status}</span></div>
+      </div>
+      <div class="ipo-nav">
+        <button class="nav-btn" type="button" onclick="renderStep(${current - 1})">← Previous</button>
+        <span style="font-size:12.5px;color:var(--muted)">${current + 1} / ${STEPS.length}</span>
+        <button class="nav-btn" type="button" onclick="renderStep(${current + 1})">Next →</button>
+      </div>
+    </div>
+    <div class="ipo-grid">
+      <div class="ipo-col in">
+        <div class="ipo-label">Input</div>
+        <p>${s.input}</p>
+      </div>
+      <div class="ipo-col proc">
+        <div class="ipo-label">What Happens</div>
+        <p>${s.process}</p>
+      </div>
+      <div class="ipo-col out">
+        <div class="ipo-label">Output</div>
+        <p>${s.output}</p>
+      </div>
+    </div>
+    <div class="ipo-why"><strong>Why it matters:</strong> ${s.why}</div>
+  `;
+}
+
+document.querySelectorAll(".step-btn").forEach((b, i) => {
+  b.addEventListener("click", () => renderStep(i));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight") renderStep(current + 1);
+  if (e.key === "ArrowLeft") renderStep(current - 1);
+});
+
+renderStep(0);
+</script>
+</body>
+</html>
