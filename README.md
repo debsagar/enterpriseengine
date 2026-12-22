@@ -2,7 +2,10 @@
 
 EnterpriseEngine simulates a company that does its work through **real, separately stored business applications**. Simulated employees observe only what their role can see, decide (by rule or, for consequential cases, by an LLM), and write native records into tools such as ERPNext, Gitea and email. Every run can be **forked** at any moment to ask *"what if the business had acted differently?"*
 
-The goal ([SPEC.md](SPEC.md)) is records realistic enough to answer what-if questions and to look like a real client's databases, as input for a future enterprise extraction harness.
+The goal ([SPEC.md](SPEC.md)) is records realistic enough to answer what-if questions and to look like a real client's databases, as input for our downstream extraction and world-model harness, **[EnterpriseHarness](https://github.com/debsagar/enterpriseharness)**.
+
+### Why EnterpriseEngine + Norvale Exist (State Clock vs. Event Clock)
+Enterprise software stores the **State Clock** (flat current snapshots). Real operational decisions depend on the **Event Clock** (what happened, in what order, and why across separate systems—ERP, MES, QMS, PLM, email, chat, tickets). Public benchmarks like CRMArena-Pro or Spider 2.0 test static State-Clock queries, and static historical logs like BPI 2019 only show the single path that occurred. **Norvale on EnterpriseEngine** provides a multi-app, role-scoped company with a traceable ground-truth Event Clock (`private/` vs. `observable/`) and counterfactual branching (`Engine.fork()`), enabling **[EnterpriseHarness](https://github.com/debsagar/enterpriseharness)** to be evaluated on prospective decision-time tasks (`cutoff_date < target_event_date`) without leaking future state.
 
 > [!IMPORTANT]
 > This project is honest about its maturity. A 120-day trajectory is verified and frozen. The engine is reusable across companies. The 8-application stack and the extraction harness are **in progress**, and **no benchmark score is claimed**. See [Maturity](#maturity).
