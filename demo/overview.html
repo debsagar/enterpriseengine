@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EnterpriseEngine — Architecture &amp; Operating Loop</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --surface: #131a26;
+    --surface-2: #182132;
+    --surface-3: #1e293b;
+    --border: #243045;
+    --border-strong: #33415a;
+    --text: #eef2f8;
+    --text-2: #c5cfdd;
+    --muted: #8b9ab0;
+    --faint: #5d6b80;
+    --accent: #3b82f6;
+    --accent-2: #60a5fa;
+    --accent-soft: rgba(59,130,246,.13);
+    --green: #10b981;
+    --green-2: #34d399;
+    --green-soft: rgba(16,185,129,.13);
+    --amber: #f59e0b;
+    --amber-2: #fbbf24;
+    --amber-soft: rgba(245,158,11,.13);
+    --red: #ef4444;
+    --red-2: #f87171;
+    --red-soft: rgba(239,68,68,.13);
+    --purple: #a855f7;
+    --purple-2: #c084fc;
+    --purple-soft: rgba(168,85,247,.13);
+    --radius: 14px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 500px at 85% -10%, rgba(59,130,246,.10), transparent 60%),
+      radial-gradient(900px 400px at -10% 10%, rgba(168,85,247,.05), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.55;
+    padding: 40px 40px 64px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; }
+  code { font-family: var(--mono); font-size: .92em; color: var(--text-2); }
+
+  /* ---------- Header ---------- */
+  header { margin-bottom: 40px; }
+  .eyebrow {
+    font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--accent-2); margin-bottom: 10px;
+  }
+  h1 { margin: 0; font-size: 40px; line-height: 1.1; letter-spacing: -0.025em; font-weight: 750; }
+  .lede { color: var(--text-2); margin: 14px 0 0; font-size: 18px; max-width: 980px; }
+  .lede strong { color: var(--text); font-weight: 650; }
+
+  .proof {
+    margin-top: 28px;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px;
+    background: var(--border); border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .proof > div { background: var(--surface); padding: 16px 20px; }
+  .proof .num { font-size: 26px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .proof .lbl { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .proof-note { font-size: 12.5px; color: var(--faint); margin: 10px 2px 0; }
+
+  /* ---------- Section headers ---------- */
+  section { margin-top: 56px; }
+  .sec-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+  .sec-num {
+    font-size: 13px; font-weight: 750; color: var(--accent-2);
+    background: var(--accent-soft); border: 1px solid rgba(59,130,246,.3);
+    border-radius: 8px; padding: 3px 10px; letter-spacing: .04em;
+  }
+  h2 { margin: 0; font-size: 24px; letter-spacing: -0.015em; font-weight: 700; }
+  .sec-sub { color: var(--muted); font-size: 15px; margin: 0; flex-basis: 100%; }
+
+  /* ---------- Badges ---------- */
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12px; font-weight: 650; letter-spacing: .01em;
+    padding: 5px 11px; border-radius: 999px; border: 1px solid; white-space: nowrap;
+  }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .badge.green { color: var(--green-2); border-color: rgba(16,185,129,.35); background: var(--green-soft); }
+  .badge.blue { color: var(--accent-2); border-color: rgba(59,130,246,.35); background: var(--accent-soft); }
+  .badge.amber { color: var(--amber-2); border-color: rgba(245,158,11,.35); background: var(--amber-soft); }
+
+  /* ---------- Section 1: pipeline ---------- */
+  .pipeline { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; position: relative; }
+  .stage {
+    background: linear-gradient(180deg, var(--surface-2), var(--surface));
+    border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px 22px 20px; position: relative; display: flex; flex-direction: column;
+  }
+  .stage:not(:last-child)::after {
+    content: ""; position: absolute; right: -14px; top: 38px; width: 10px; height: 10px;
+    border-top: 2px solid var(--faint); border-right: 2px solid var(--faint);
+    transform: rotate(45deg); z-index: 2;
+  }
+  .stage .step { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .stage h3 { margin: 6px 0 10px; font-size: 18.5px; line-height: 1.25; letter-spacing: -0.01em; }
+  .stage p { margin: 0; font-size: 14.5px; color: var(--text-2); }
+  .stage .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 18px; }
+  .chip {
+    font-size: 12px; background: var(--bg); border: 1px solid var(--border);
+    padding: 3px 9px; border-radius: 7px; color: var(--text-2);
+  }
+  .chip.dim { color: var(--faint); border-style: dashed; }
+  .stage .status { margin-top: auto; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .stage .note { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+  /* ---------- Section 2: loop ---------- */
+  .loop-grid { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(300px, 1fr); gap: 20px; align-items: stretch; }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  .diagram { padding: 18px 18px 12px; }
+  .diagram svg { width: 100%; height: auto; display: block; font-family: var(--font); }
+  .legend { display: flex; flex-wrap: wrap; gap: 18px; padding: 10px 6px 4px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); margin-top: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { display: inline-block; width: 22px; height: 0; border-top: 2.5px solid; }
+  .legend i.dash { border-top-style: dashed; }
+
+  .node { cursor: pointer; outline: none; }
+  .node rect.box { transition: stroke .15s ease, fill .15s ease, filter .15s ease; }
+  .node:hover rect.box { fill: #1c2638; }
+  .node:focus-visible rect.box { stroke-dasharray: 4 3; }
+  .node.active rect.box { fill: #1d2a40; stroke-width: 2.5; filter: url(#glow); }
+  .node .t { font-size: 14px; font-weight: 700; fill: var(--text); }
+  .node .s { font-size: 12px; fill: var(--muted); }
+  .node .ltr { font-size: 12.5px; font-weight: 800; fill: #0b0f17; }
+  .edge { fill: none; stroke-width: 2; }
+  .elabel { font-size: 12px; font-weight: 600; }
+  .glabel { font-size: 11px; font-weight: 700; letter-spacing: .12em; fill: var(--faint); }
+
+  .detail { padding: 24px 22px 20px; display: flex; flex-direction: column; }
+  .detail-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .detail-letter {
+    width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+    font-size: 20px; font-weight: 800; color: #0b0f17; flex: none;
+  }
+  .detail-kicker { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .detail h3 { margin: 2px 0 0; font-size: 22px; letter-spacing: -0.015em; line-height: 1.2; }
+  .detail .lbl { font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 16px 0 6px; }
+  .detail p { margin: 0; font-size: 15px; color: var(--text-2); }
+  .why {
+    margin-top: 18px; background: var(--surface-2); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent); border-radius: 10px; padding: 14px 16px;
+  }
+  .why .lbl { margin-top: 0; color: var(--accent-2); }
+  .why p { color: var(--text); font-size: 15px; }
+  .detail-nav { margin-top: auto; padding-top: 20px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .detail-nav button {
+    font: inherit; font-size: 13px; font-weight: 600; color: var(--text-2);
+    background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 9px;
+    padding: 7px 14px; cursor: pointer;
+  }
+  .detail-nav button:hover { color: var(--text); border-color: var(--accent); }
+  .detail-nav .hint { font-size: 12px; color: var(--faint); }
+
+  /* ---------- Section 3: boundaries ---------- */
+  .boundaries { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .bcard { padding: 24px; }
+  .bcard .bnum {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent-2); font-weight: 800; font-size: 15px;
+    border: 1px solid rgba(59,130,246,.3); margin-bottom: 14px;
+  }
+  .bcard h3 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.01em; }
+  .bcard .tagline { font-size: 14px; color: var(--accent-2); font-weight: 600; margin: 0 0 12px; }
+  .bcard p { margin: 0; font-size: 14.5px; color: var(--text-2); }
+
+  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--faint); }
+
+  @media (max-width: 1100px) {
+    .pipeline { grid-template-columns: 1fr 1fr; }
+    .stage::after { display: none; }
+    .loop-grid { grid-template-columns: 1fr; }
+    .proof { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 760px) {
+    body { padding: 24px 18px 40px; }
+    .pipeline, .boundaries { grid-template-columns: 1fr; }
+    .proof { grid-template-columns: 1fr 1fr; }
+    h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">EnterpriseEngine · Overview</div>
+    <h1>Synthetic companies, running on real business software.</h1>
+    <p class="lede">
+      EnterpriseEngine is a <strong>domain-agnostic simulation engine</strong>. It runs synthetic companies, from a manufacturer to a managed-services firm, through <strong>real, independently stored applications</strong>. The result is realistic cross-system records that let us test whether a company's operations can be reconstructed from its records, and ask <strong>“what if?”</strong>
+    </p>
+
+    <div class="proof" aria-label="Verified 120-day dataset">
+      <div><div class="num">120 days</div><div class="lbl">Norvale operating history</div></div>
+      <div><div class="num">258</div><div class="lbl">customer orders</div></div>
+      <div><div class="num">328</div><div class="lbl">production jobs</div></div>
+      <div><div class="num">105</div><div class="lbl">role-level model decisions</div></div>
+      <div><div class="num">9 / 9</div><div class="lbl">live consistency checks passed</div></div>
+    </div>
+    <p class="proof-note">Frozen, hash-verified run (Jan 1 – Apr 30, 2027) recorded in ERPNext, Gitea tickets and email. The checks confirm the run is internally consistent; they do not claim general economic realism.</p>
+  </header>
+
+  <!-- ================= Section 1 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2>The 4-stage architecture</h2>
+      <p class="sec-sub">One engine, many companies, real applications, and an extractor that sees only the records.</p>
+    </div>
+
+    <div class="pipeline">
+      <div class="stage">
+        <div class="step">Stage 1</div>
+        <h3>Domain-agnostic engine</h3>
+        <p>A single shared clock, employee shifts, role-scoped visibility, checkpoints and branching. The engine contains no factory-specific logic.</p>
+        <div class="chips"><span class="chip">Shared clock</span><span class="chip">Checkpoints</span><span class="chip">Branch / fork</span></div>
+        <div class="status"><span class="badge blue">Multi-Company Engine</span></div>
+      </div>
+
+      <div class="stage">
+        <div class="step">Stage 2</div>
+        <h3>Pluggable components &amp; multiple companies</h3>
+        <p>Companies are assembled from reusable, validated components: roles, products, equipment, demand and service commitments.</p>
+        <div class="chips"><span class="chip">Norvale · manufacturer</span><span class="chip">Managed-services firm</span></div>
+        <div class="status"><span class="badge blue">Multi-Company Engine</span></div>
+      </div>
+
+      <div class="stage">
+        <div class="step">Stage 3</div>
+        <h3>Real cross-system applications</h3>
+        <p>Simulated employees act through native APIs. Each application keeps its own database, IDs and permissions, just like a real company.</p>
+        <div class="chips">
+          <span class="chip">ERPNext</span><span class="chip">Gitea</span><span class="chip">Email</span>
+          <span class="chip">Odoo MES</span><span class="chip">QMS</span><span class="chip">InvenTree PLM</span>
+          <span class="chip dim">Matrix</span><span class="chip dim">Calendar</span>
+        </div>
+        <div class="status">
+          <span class="badge green">120-Day Dataset Verified</span>
+          <span class="badge amber">8-App Stack In Progress</span>
+          <span class="note">The 120-day run used ERPNext, Gitea and email. MES, QMS and PLM are wired for new runs, pending full live qualification.</span>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="step">Stage 4</div>
+        <h3>Records-only extraction &amp; counterfactuals</h3>
+        <p>An extractor rebuilds entities, policies and cause-and-effect chains <em>from observable records alone</em>. Branched runs then test alternative decisions.</p>
+        <div class="chips"><span class="chip">Records only</span><span class="chip">No hidden state</span><span class="chip">What-if branches</span></div>
+        <div class="status">
+          <span class="badge amber">Extraction Harness In Progress</span>
+          <span class="note">No extraction benchmark score is claimed yet.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Section 2 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2>The operating loop, A to L</h2>
+      <p class="sec-sub">Every simulated business day runs through this loop. Click any block, or use the ← → keys, to step through it.</p>
+    </div>
+
+    <div class="loop-grid">
+      <div class="panel diagram">
+        <svg viewBox="0 0 970 490" role="group" aria-label="EnterpriseEngine A to L operating loop">
+          <defs>
+            <filter id="glow" x="-20%" y="-30%" width="140%" height="160%">
+              <feGaussianBlur stdDeviation="4" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <marker id="m-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#64748b"/></marker>
+            <marker id="m-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#10b981"/></marker>
+            <marker id="m-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#a855f7"/></marker>
+            <marker id="m-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ef4444"/></marker>
+            <marker id="m-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#3b82f6"/></marker>
+          </defs>
+
+          <!-- Group labels -->
+          <text class="glabel" x="20" y="40">WORLD &amp; CLOCK</text>
+          <text class="glabel" x="590" y="40">WHAT A ROLE KNOWS</text>
+          <text class="glabel" x="20" y="476">ACT &amp; CONFIRM</text>
+          <text class="glabel" x="400" y="476">DECIDE &amp; CHECK</text>
+
+          <!-- Top row flow -->
+          <path class="edge" stroke="#64748b" d="M180 88 H208" marker-end="url(#m-gray)"/>
+          <path class="edge" stroke="#64748b" d="M370 88 H398" marker-end="url(#m-gray)"/>
+          <path class="edge" stroke="#64748b" d="M560 88 H588" marker-end="url(#m-gray)"/>
+          <path class="edge" stroke="#64748b" d="M750 88 H778" marker-end="url(#m-gray)"/>
+          <!-- E to F -->
+          <path class="edge" stroke="#64748b" d="M860 120 V194" marker-end="url(#m-gray)"/>
+
+          <!-- F to G / H -->
+          <path class="edge" stroke="#10b981" d="M820 260 V332 H762" marker-end="url(#m-green)"/>
+          <text class="elabel" fill="#34d399" x="828" y="302">known rule</text>
+          <path class="edge" stroke="#a855f7" d="M900 260 V424 H762" marker-end="url(#m-purple)"/>
+          <text class="elabel" fill="#c084fc" x="907" y="350">judgment</text>
+
+          <!-- G / H to I -->
+          <path class="edge" stroke="#64748b" d="M600 332 H578 V368 H562" marker-end="url(#m-gray)"/>
+          <path class="edge" stroke="#64748b" d="M600 424 H578 V388 H562" marker-end="url(#m-gray)"/>
+
+          <!-- I to J, J to K -->
+          <path class="edge" stroke="#10b981" d="M400 378 H372" marker-end="url(#m-green)"/>
+          <path class="edge" stroke="#64748b" d="M210 378 H182" marker-end="url(#m-gray)"/>
+
+          <!-- I / J to L -->
+          <path class="edge" stroke="#ef4444" stroke-dasharray="5 4" d="M450 346 V268" marker-end="url(#m-red)"/>
+          <text class="elabel" fill="#f87171" x="458" y="312">invalid</text>
+          <path class="edge" stroke="#ef4444" stroke-dasharray="5 4" d="M330 346 V268" marker-end="url(#m-red)"/>
+          <text class="elabel" fill="#f87171" x="322" y="312" text-anchor="end">rejected</text>
+
+          <!-- L back to D -->
+          <path class="edge" stroke="#ef4444" stroke-dasharray="5 4" d="M460 232 H690 V122" marker-end="url(#m-red)"/>
+          <text class="elabel" fill="#f87171" x="476" y="224">stays visible as open work</text>
+
+          <!-- K back to D (new evidence) and B (next day) -->
+          <path class="edge" stroke="#3b82f6" d="M140 346 V170 H650 V122" marker-end="url(#m-blue)"/>
+          <text class="elabel" fill="#60a5fa" x="270" y="164">confirmed records become new evidence</text>
+          <path class="edge" stroke="#64748b" stroke-dasharray="6 4" d="M60 346 V150 H250 V122" marker-end="url(#m-gray)"/>
+          <text class="elabel" fill="#8b9ab0" x="68" y="143">next business day</text>
+
+          <!-- Nodes -->
+          <g class="node" data-id="A" tabindex="0" role="button" aria-label="A, Seed company" transform="translate(20,56)">
+            <rect class="box" width="160" height="64" rx="11" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#60a5fa"/><text class="ltr" x="22" y="36.5" text-anchor="middle">A</text>
+            <text class="t" x="42" y="28">Seed company</text><text class="s" x="42" y="46">People, roles, stock</text>
+          </g>
+          <g class="node" data-id="B" tabindex="0" role="button" aria-label="B, Advance clock" transform="translate(210,56)">
+            <rect class="box" width="160" height="64" rx="11" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#60a5fa"/><text class="ltr" x="22" y="36.5" text-anchor="middle">B</text>
+            <text class="t" x="42" y="28">Advance clock</text><text class="s" x="42" y="46">One shared timeline</text>
+          </g>
+          <g class="node" data-id="C" tabindex="0" role="button" aria-label="C, Physical world" transform="translate(400,56)">
+            <rect class="box" width="160" height="64" rx="11" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#60a5fa"/><text class="ltr" x="22" y="36.5" text-anchor="middle">C</text>
+            <text class="t" x="42" y="28">Physical world</text><text class="s" x="42" y="46">Demand &amp; supply</text>
+          </g>
+          <g class="node" data-id="D" tabindex="0" role="button" aria-label="D, Scoped view" transform="translate(590,56)">
+            <rect class="box" width="160" height="64" rx="11" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#60a5fa"/><text class="ltr" x="22" y="36.5" text-anchor="middle">D</text>
+            <text class="t" x="42" y="28">Scoped view</text><text class="s" x="42" y="46">What this role sees</text>
+          </g>
+          <g class="node" data-id="E" tabindex="0" role="button" aria-label="E, Inbox and memory" transform="translate(780,56)">
+            <rect class="box" width="160" height="64" rx="11" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#60a5fa"/><text class="ltr" x="22" y="36.5" text-anchor="middle">E</text>
+            <text class="t" x="42" y="28">Inbox &amp; memory</text><text class="s" x="42" y="46">Mail, tickets, cases</text>
+          </g>
+          <g class="node" data-id="F" tabindex="0" role="button" aria-label="F, Route the case" transform="translate(780,196)">
+            <rect class="box" width="160" height="64" rx="11" fill="#211b10" stroke="#f59e0b" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#fbbf24"/><text class="ltr" x="22" y="36.5" text-anchor="middle">F</text>
+            <text class="t" x="42" y="28">Route the case</text><text class="s" x="42" y="46">Rule or judgment?</text>
+          </g>
+          <g class="node" data-id="G" tabindex="0" role="button" aria-label="G, Standing rules" transform="translate(600,300)">
+            <rect class="box" width="160" height="64" rx="11" fill="#0f2420" stroke="#10b981" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#34d399"/><text class="ltr" x="22" y="36.5" text-anchor="middle">G</text>
+            <text class="t" x="42" y="28">Standing rules</text><text class="s" x="42" y="46">Authorized policy</text>
+          </g>
+          <g class="node" data-id="H" tabindex="0" role="button" aria-label="H, Role judgment" transform="translate(600,392)">
+            <rect class="box" width="160" height="64" rx="11" fill="#1f1530" stroke="#a855f7" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#c084fc"/><text class="ltr" x="22" y="36.5" text-anchor="middle">H</text>
+            <text class="t" x="42" y="28">Role judgment</text><text class="s" x="42" y="46">LLM in a job role</text>
+          </g>
+          <g class="node" data-id="I" tabindex="0" role="button" aria-label="I, Guardrails" transform="translate(400,346)">
+            <rect class="box" width="160" height="64" rx="11" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#60a5fa"/><text class="ltr" x="22" y="36.5" text-anchor="middle">I</text>
+            <text class="t" x="42" y="28">Guardrails</text><text class="s" x="42" y="46">Authority, capacity</text>
+          </g>
+          <g class="node" data-id="J" tabindex="0" role="button" aria-label="J, Write to apps" transform="translate(210,346)">
+            <rect class="box" width="160" height="64" rx="11" fill="#0f2420" stroke="#10b981" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#34d399"/><text class="ltr" x="22" y="36.5" text-anchor="middle">J</text>
+            <text class="t" x="42" y="28">Write to apps</text><text class="s" x="42" y="46">Native app APIs</text>
+          </g>
+          <g class="node" data-id="K" tabindex="0" role="button" aria-label="K, Read back" transform="translate(20,346)">
+            <rect class="box" width="160" height="64" rx="11" fill="#162032" stroke="#3b82f6" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#60a5fa"/><text class="ltr" x="22" y="36.5" text-anchor="middle">K</text>
+            <text class="t" x="42" y="28">Read back</text><text class="s" x="42" y="46">Confirm &amp; export</text>
+          </g>
+          <g class="node" data-id="L" tabindex="0" role="button" aria-label="L, Pending or failed" transform="translate(300,202)">
+            <rect class="box" width="160" height="64" rx="11" fill="#2a1418" stroke="#ef4444" stroke-width="1.5"/>
+            <circle cx="22" cy="32" r="12" fill="#f87171"/><text class="ltr" x="22" y="36.5" text-anchor="middle">L</text>
+            <text class="t" x="42" y="28">Pending / failed</text><text class="s" x="42" y="46">Never silently OK</text>
+          </g>
+        </svg>
+        <div class="legend">
+          <span><i style="border-color:#10b981"></i>Routine path</span>
+          <span><i style="border-color:#a855f7"></i>Judgment path</span>
+          <span><i class="dash" style="border-color:#ef4444"></i>Blocked or rejected</span>
+          <span><i style="border-color:#3b82f6"></i>Feedback into evidence</span>
+        </div>
+      </div>
+
+      <aside class="panel detail" id="detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <!-- ================= Section 3 ================= -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2>Three design boundaries</h2>
+      <p class="sec-sub">These rules keep the data honest, so what an extractor learns reflects how the company actually runs.</p>
+    </div>
+    <div class="boundaries">
+      <div class="panel bcard">
+        <div class="bnum">1</div>
+        <h3>World vs. knowledge</h3>
+        <p class="tagline">Nobody sees the future.</p>
+        <p>Market conditions and physical schedules stay private to the simulator. Employees see only records, messages and published forecasts. They never see hidden labels or future outcomes.</p>
+      </div>
+      <div class="panel bcard">
+        <div class="bnum">2</div>
+        <h3>Decision vs. outcome</h3>
+        <p class="tagline">Approved isn’t done.</p>
+        <p>Approving work doesn’t mean it was carried out, and posting a purchase order doesn’t mean the goods arrived. Decisions, system records and physical consequences are tracked separately.</p>
+      </div>
+      <div class="panel bcard">
+        <div class="bnum">3</div>
+        <h3>Independent applications</h3>
+        <p class="tagline">No shortcut database.</p>
+        <p>Each application keeps its own database and native IDs. The extractor must connect them through their visible links. Private crosswalks and execution traces are used only for grading, never as input.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    Source of truth: docs/ARCHITECTURE.md (operating loop &amp; boundaries), docs/HANDOFF.md and docs/PROVENANCE.md (120-day dataset facts).
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var ORDER = ["A","B","C","D","E","F","G","H","I","J","K","L"];
+  var TONES = {
+    blue:   { fg: "#60a5fa", bar: "#3b82f6" },
+    amber:  { fg: "#fbbf24", bar: "#f59e0b" },
+    green:  { fg: "#34d399", bar: "#10b981" },
+    purple: { fg: "#c084fc", bar: "#a855f7" },
+    red:    { fg: "#f87171", bar: "#ef4444" }
+  };
+  var INFO = {
+    A: { tone: "blue", group: "World & clock", title: "Seed the company",
+      what: "Creates the company inside real applications: employees and their user accounts, reporting lines, approval authority, products, opening stock and starting policies.",
+      why: "Company setup is configuration, not engine code, so the same engine can run a manufacturer or a services firm." },
+    B: { tone: "blue", group: "World & clock", title: "Advance the shared clock",
+      what: "One simulation clock moves every system forward together: business days, employee shifts, lead times and scheduled reviews.",
+      why: "Long runs can pause and resume from checkpoints, and branch from any point for side-by-side what-if comparisons." },
+    C: { tone: "blue", group: "World & clock", title: "Physical world",
+      what: "Generates what happens outside anyone’s control: customer demand, supplier arrivals, production progress, equipment wear and persistent market episodes.",
+      why: "Business results emerge from real-world friction, not from a script, giving decision-makers something genuine to react to." },
+    D: { tone: "blue", group: "What a role knows", title: "Scoped view",
+      what: "Each simulated employee sees only the records, messages and forecasts their role can access, as of the current simulated date.",
+      why: "Decisions are made with partial information, the way sales, warehouse, quality and finance each see a different slice of a real company." },
+    E: { tone: "blue", group: "What a role knows", title: "Inbox & case memory",
+      what: "Brings together incoming mail, tickets and prior case history with the company policies that are in effect on that date.",
+      why: "Employees remember what was decided before and why, which leaves an auditable trail instead of disconnected one-off actions." },
+    F: { tone: "amber", group: "Routing", title: "Route the case",
+      what: "Decides whether a case is covered by a known, authorized rule, needs judgment, or has no authorized handler and must wait. It routes the case; it does not pick the business action.",
+      why: "Routine work stays fast and repeatable, and reasoning is reserved for the cases that genuinely need it." },
+    G: { tone: "green", group: "Routine path", title: "Standing rules",
+      what: "Runs routine procedures in code, such as replenishment, receipts and settlements, but only when an effective, authorized policy covers the case.",
+      why: "Everyday bookkeeping is consistent and reproducible, with no improvisation." },
+    H: { tone: "purple", group: "Judgment path", title: "Role judgment",
+      what: "A language model acting as a specific employee handles exceptions such as supplier problems, holds, escalations and policy proposals, using only what that role can see.",
+      why: "The records contain realistic, non-trivial decisions like deferrals, requests for information and policy changes, without leaking hidden truth." },
+    I: { tone: "blue", group: "Enforcement", title: "Guardrails",
+      what: "Checks authority, stock, capacity and timing before anything touches an application. Rules and model judgments pass through the same checks.",
+      why: "No decision can invent inventory or exceed an approval limit. Real operating constraints always apply." },
+    J: { tone: "green", group: "Real software", title: "Write to native applications",
+      what: "Carries out the action through each application’s own API, for example orders and job cards in the ERP, service tickets, and email. Each attempt is checkpointed so a retry after an interruption does not blindly duplicate it.",
+      why: "The output is genuine multi-application enterprise data, not mock tables." },
+    K: { tone: "blue", group: "Verification", title: "Read back & export",
+      what: "Reads each saved record back from its application to confirm it exists, for example that an email reached the recipient’s inbox, then exports the observable records.",
+      why: "Every claimed action is backed by a real record with a native ID. These observable records are the only input to extraction." },
+    L: { tone: "red", group: "Safety", title: "Explicit failure & pending work",
+      what: "If a check fails, an application rejects a write, or no authorized handler exists, the work stays explicitly pending or failed and comes back as open work.",
+      why: "Nothing is silently approved. Backlogs, retries and escalations appear in the records just as they would in a real company." }
+  };
+
+  var detail = document.getElementById("detail");
+  var nodes = Array.prototype.slice.call(document.querySelectorAll(".node"));
+  var current = "D";
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function select(id) {
+    var s = INFO[id];
+    if (!s) return;
+    current = id;
+    var t = TONES[s.tone];
+    nodes.forEach(function (n) {
+      var on = n.getAttribute("data-id") === id;
+      n.classList.toggle("active", on);
+      n.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var i = ORDER.indexOf(id);
+    detail.innerHTML =
+      '<div class="detail-top">' +
+        '<div class="detail-letter" style="background:' + t.fg + '">' + id + '</div>' +
+        '<div><div class="detail-kicker" style="color:' + t.fg + '">' + esc(s.group) + '</div>' +
+        '<h3>' + esc(s.title) + '</h3></div>' +
+      '</div>' +
+      '<div class="lbl">What it does</div><p>' + esc(s.what) + '</p>' +
+      '<div class="why" style="border-left-color:' + t.bar + '"><div class="lbl" style="color:' + t.fg + '">Why it matters</div><p>' + esc(s.why) + '</p></div>' +
+      '<div class="detail-nav">' +
+        '<button type="button" data-step="-1" aria-label="Previous block">← ' + ORDER[(i + 11) % 12] + '</button>' +
+        '<span class="hint">Block ' + (i + 1) + ' of 12</span>' +
+        '<button type="button" data-step="1" aria-label="Next block">' + ORDER[(i + 1) % 12] + ' →</button>' +
+      '</div>';
+  }
+
+  function step(d) {
+    var i = ORDER.indexOf(current);
+    select(ORDER[(i + d + 12) % 12]);
+  }
+
+  nodes.forEach(function (n) {
+    n.addEventListener("click", function () { select(n.getAttribute("data-id")); });
+    n.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(n.getAttribute("data-id")); }
+    });
+  });
+  detail.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-step]");
+    if (b) step(parseInt(b.getAttribute("data-step"), 10));
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === "ArrowRight") step(1);
+    else if (e.key === "ArrowLeft") step(-1);
+  });
+
+  select(current);
+})();
+</script>
+</body>
+</html>
