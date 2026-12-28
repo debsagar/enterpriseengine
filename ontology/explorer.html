@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Norvale · reference ontology</title>
+<style>
+:root{color-scheme:dark;--ink:#e2e8f0;--muted:#a8b5c5;--line:#52657a;--bg:#192533;--green:#63dfbe;--blue:#8abaff;--gold:#f3c882}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--ink:#152035;--muted:#55647a;--line:#abb9ca;--bg:#f5f8fb;--green:#007456;--blue:#225dae;--gold:#99500c}}
+body{font:14px/1.45 system-ui;color:var(--ink);margin:0 auto;max-width:920px}
+header,summary{color:var(--muted);margin:8px 0}svg{width:100%;display:block}
+g{cursor:pointer}g:hover rect,g:focus rect{stroke:var(--ink)}text{fill:var(--ink);font-size:12px}
+section{border-top:1px solid var(--line);padding:10px 0}b{font-size:17px}p{margin:5px 0}
+button,select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px;cursor:pointer}
+article{margin:6px 0}small{display:block;color:var(--muted);overflow-wrap:anywhere}
+summary{cursor:pointer}span{color:var(--green)}@media(max-width:500px){svg{min-width:610px}.scroll{overflow:auto}}
+</style>
+<header>Norvale · reference types · c0fe189 &nbsp; / &nbsp; Select an object to inspect its links</header>
+<div class="scroll"><svg viewBox="0 0 700 355" id="map" aria-label="Norvale object types and their relationships"></svg></div>
+<section><select aria-label="Object type" id="pick"></select><p id="meaning"></p><div id="links"></div>
+<details><summary>Properties and native fields</summary><div id="props"></div></details>
+<details><summary id="missing"></summary><div id="gaps"></div></details></section>
+<script>
+const {nodes,edges,unmodeled}=/*GRAPH*/;
+const positions={Supplier:[95,27],SupplierQuotation:[95,98],PurchaseOrder:[270,27],PurchaseReceipt:[270,98],PurchaseOrderLine:[457,27],PurchaseReceiptLine:[457,98],Item:[624,164],BOM:[305,192],WorkOrder:[305,258],StockEntry:[105,212],SalesOrder:[305,326],Customer:[105,326],Batch:[624,242],QualityInspection:[464,242],NorvaleQMSDisposition:[543,326]};
+const $=id=>document.getElementById(id), keys=Object.keys(nodes), pos=k=>positions[k.split('.')[1]];
+const label=k=>nodes[k].label.replace('Norvale QMS','QMS');
+$('pick').replaceChildren(...keys.map(k=>new Option(nodes[k].label,k)));
+$('missing').textContent=unmodeled.length+' process record types still outside this model';
+$('gaps').textContent=unmodeled.join(' · ');
+function show(k){
+ $('pick').value=k;
+ const nearby=edges.filter(e=>[e.source,e.target].includes(k));
+ const connected=new Set(nearby.flatMap(e=>[e.source,e.target]));
+ $('map').innerHTML=edges.map(e=>{
+ const [x,y]=pos(e.source),[u,v]=pos(e.target),color=nearby.includes(e)?'var(--green)':'var(--line)';
+ let bend={receipts:'Q95 150',productionOrders:'Q410 130',itemDecisions:'Q697 315',inputDecisions:'Q570 266',outputDecisions:'Q638 315',orderedLines:'Q626 24',recipeMovements:'Q142 160'}[e.inverse]||'L';
+ return '<path fill="none" stroke="'+color+'" stroke-width="'+(nearby.includes(e)?2.2:1.2)+'" d="M'+x+' '+y+' '+bend+' '+u+' '+v+'"><title>'+label(e.source)+' · '+e.verb+' → '+label(e.target)+'</title></path>'
+ }).join('')+keys.map(a=>{
+ let [x,y]=pos(a),w=label(a).length>16?162:140;
+ return '<g role="button" tabindex="0" aria-label="'+label(a)+'"><rect x="'+(x-w/2)+'" y="'+(y-16)+'" width="'+w+'" height="32" rx="7" fill="var(--bg)" stroke="'+(a===k?'var(--green)':connected.has(a)?'var(--blue)':'var(--line)')+'" stroke-width="'+(a===k?3:1)+'"/><text text-anchor="middle" x="'+x+'" y="'+(y+4)+'">'+label(a)+'</text></g>'
+ }).join('');
+ document.querySelectorAll('g').forEach((g,i)=>{g.onclick=()=>show(keys[i]);g.onkeydown=e=>{if(e.key==='Enter')show(keys[i])}});
+ $('meaning').textContent=nodes[k].description;
+ $('links').innerHTML=nearby.map((e,i)=>'<article><span>'+(e.source===k?e.verb:e.inverse)+'</span> → <button>'+label(e.source===k?e.target:e.source)+'</button><small>'+label(e.source)+'.'+e.field+' → '+label(e.target)+'.name · many to one · '+e.evidence+'</small></article>').join('');
+ $('links').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>show(nearby[i].source===k?nearby[i].target:nearby[i].source));
+ $('props').textContent=Object.entries(nodes[k].fields).map(([n,t])=>n+' ('+t+')').join(' · ');
+}
+$('pick').onchange=e=>show(e.target.value);show('norvale.PurchaseReceiptLine')
+</script></html>
