@@ -105,7 +105,7 @@ The fork is generic: it knows nothing about tanks or factories. Examples of what
 
 These consumers live in [`packages/environments/src/environments/consumers`](packages/environments/src/environments/consumers). Tab 4 runs an offline fork and the multi-company check.
 
-### Minimal Python use
+## Install and use from Python
 
 ```python
 from time import monotonic
