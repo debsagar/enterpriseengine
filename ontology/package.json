@@ -1,0 +1,10 @@
+{
+  "dependencies": {
+    "@osdk/maker": "0.103.0"
+  },
+  "name": "norvale-ontology",
+  "private": true,
+  "scripts": {
+    "build": "mkdir -p build && maker -i norvale.mjs --apiNamespace norvale -o build/ontology.json --valueTypesOutput build/values.json"
+  }
+}

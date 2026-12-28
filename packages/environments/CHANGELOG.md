@@ -12,6 +12,7 @@
 
 ### Added
 
+- `NORVALE_LLM_BACKEND=codex` routes `judgment.complete()` through isolated `codex exec` calls (`--ephemeral --ignore-user-config -s read-only`, `--output-schema` for mail drafts, `NORVALE_CODEX_REASONING_EFFORT` defaulting to `low`), logging token usage with `$0.00` subscription cost and allowing `long_run.preflight()` to run without `OPENROUTER_API_KEY`.
 - `NORVALE_DECISION_MODEL=jev` lets JEV choose the action; code words it and holds every approval over a flag.
 - Questions and escalations open a case for the colleague asked, whose answer, with the role's own earlier decisions, is in the next decision's evidence.
 - Operating runs save the private end-of-day state to `business/private/truth/` for grading; `scenarios/norvale-180d.json`.
