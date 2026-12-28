@@ -12,7 +12,10 @@ import sys
 import time
 from contextlib import suppress
 from datetime import datetime, timedelta, timezone
+from email import message_from_bytes
 from email.message import EmailMessage
+from email.policy import SMTP
+from email.policy import default as mail_policy
 from email.utils import parsedate_to_datetime
 from functools import cached_property
 from html import escape
@@ -727,6 +730,12 @@ class Engine:
                 raise MailReadbackError("Duplicate mail operation reference")
             message = receiver.read_mail(candidates[0]["uid"], body_limit=None)
             actual = {k: message[k] for k in intent}
+            # SMTP may fold before the first word of a long subject.
+            expected["Subject"] = intent["subject"]
+            wire_subject = message_from_bytes(expected.as_bytes(policy=SMTP), policy=mail_policy)["Subject"]
+            del expected["Subject"]
+            if actual["subject"] == wire_subject:
+                actual["subject"] = intent["subject"]
             actual["body"] = actual["body"].replace("\r\n", "\n").replace("\r", "\n")
             expected_id = ledger.get(key, candidates[0])["message_id"]
             try:

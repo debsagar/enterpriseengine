@@ -21,6 +21,9 @@ from urllib.parse import urlsplit
 CEILING = "NORVALE_SPEND_CEILING_USD"
 JEV_PRICE = "NORVALE_JEV_USD_PER_MTOK"
 RECONCILED = "NORVALE_UNPRICED_CALLS_RECONCILED"
+BACKEND = "NORVALE_LLM_BACKEND"
+CODEX_REASONING = "NORVALE_CODEX_REASONING_EFFORT"
+CODEX_TIMEOUT = "NORVALE_CODEX_TIMEOUT_SECONDS"
 # ponytail: one fixed floor; derive it from measured bytes per day once a long run has been measured.
 MIN_FREE_BYTES = 20 * 10**9
 STALL_MINUTES = 30
@@ -38,9 +41,16 @@ class Stalled(BaseException):
     """No trace activity for the stall limit. Not an Exception, so broad handlers cannot swallow it."""
 
 
+def llm_backend():
+    """Explicit model backend override ('codex'), or '' for the default HTTP endpoint."""
+    return (os.environ.get(BACKEND) or "").strip().lower()
+
+
 def model_endpoint():
-    """Key, base URL and model of one provider. OpenRouter wins when both keys are set."""
+    """Key, base URL and model of one provider. Explicit Codex backend wins, then OpenRouter, then OpenAI."""
     env = os.environ
+    if llm_backend() == "codex":
+        return "codex", "codex://cli", env.get("NORVALE_MODEL", "gpt-6-luna")
     if key := env.get("OPENROUTER_API_KEY"):
         return key, "https://openrouter.ai/api/v1", env.get("NORVALE_MODEL", "openai/gpt-4.1-mini")
     if key := env.get("OPENAI_API_KEY"):
@@ -99,12 +109,16 @@ def record_spend(engine, provider, response):
 
 def preflight(run):
     """Refuse to start without owner limits, disk space or a free Docker network."""
-    endpoint = model_endpoint()
-    if endpoint is None:
-        raise PreflightError("Set OPENROUTER_API_KEY")
-    url = urlsplit(endpoint[1])
-    if (url.scheme, url.hostname) != ("https", "openrouter.ai"):
-        raise PreflightError("The spend ceiling needs replies that report usage.cost; set OPENROUTER_API_KEY")
+    if llm_backend() == "codex":
+        if not shutil.which("codex"):
+            raise PreflightError("NORVALE_LLM_BACKEND=codex requires the codex CLI on PATH")
+    else:
+        endpoint = model_endpoint()
+        if endpoint is None:
+            raise PreflightError("Set OPENROUTER_API_KEY")
+        url = urlsplit(endpoint[1])
+        if (url.scheme, url.hostname) != ("https", "openrouter.ai"):
+            raise PreflightError("The spend ceiling needs replies that report usage.cost; set OPENROUTER_API_KEY")
     for name in (CEILING, JEV_PRICE):
         if amount(name) is None:
             raise PreflightError(f"Set {name}; the owner sets it for every long run")

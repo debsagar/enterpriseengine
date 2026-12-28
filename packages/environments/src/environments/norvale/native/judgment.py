@@ -3,7 +3,10 @@
 import json
 import os
 import re
+import subprocess
+import tempfile
 import urllib.request
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from environments.norvale.native import long_run
@@ -292,6 +295,123 @@ def prompt(role, as_of, evidence, question, policies=(), actions=None):
     }
 
 
+DRAFT_SCHEMA = {
+    "type": "object",
+    "properties": {"body": {"type": "string"}},
+    "required": ["body"],
+    "additionalProperties": False,
+}
+
+
+def _complete_codex(content, log, *, model, before=None, after=None):
+    """One JSON completion via isolated `codex exec` (read-only sandbox, ephemeral, empty workspace)."""
+    from environments.norvale.native.router import ProviderUnavailable
+
+    if before:
+        before()
+    effort = (os.environ.get(long_run.CODEX_REASONING) or "low").strip()
+    timeout = float(os.environ.get(long_run.CODEX_TIMEOUT) or "90")
+    is_draft = isinstance(content, dict) and content.get("task") == DRAFTING
+    log("model_request", provider="codex", model=model, reasoning_effort=effort, input=content)
+    prompt = json.dumps(content)
+    if is_draft:
+        prompt = (
+            "Return ONLY the JSON object matching the schema. Do not include sender or recipient role codes "
+            "(like BUYER, SCM_MGR, QA_MGR) or any ALL-CAPS tokens, numbers, or dates that are not already in "
+            "template or subject. Keep every record name, item code, date, and number from template verbatim.\n\n"
+            + prompt
+        )
+    else:
+        prompt = (
+            "Return ONLY one raw JSON object matching the instruction in the input below. "
+            "Do not use shell commands or tools, and do not wrap the JSON in markdown fences.\n\n" + prompt
+        )
+
+    with tempfile.TemporaryDirectory(prefix="norvale-codex-", dir="/tmp") as tmp:
+        td = Path(tmp)
+        work = td / "work"
+        work.mkdir()
+        out_file = td / "out.json"
+        cmd = [
+            "codex",
+            "exec",
+            "--ephemeral",
+            "--ignore-user-config",
+            "--skip-git-repo-check",
+            "-s",
+            "read-only",
+            "-C",
+            str(work),
+            "-m",
+            model,
+            "-c",
+            f'model_reasoning_effort="{effort}"',
+            "-o",
+            str(out_file),
+            "--json",
+        ]
+        if is_draft:
+            schema_file = td / "schema.json"
+            schema_file.write_text(json.dumps(DRAFT_SCHEMA), encoding="utf-8")
+            cmd.extend(["--output-schema", str(schema_file)])
+        cmd.append("-")
+
+        log("model_http_attempt", attempt=1, provider="codex")
+        try:
+            res = subprocess.run(cmd, input=prompt, text=True, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise ProviderUnavailable(f"Codex timed out after {timeout:.0f}s") from exc
+        except FileNotFoundError as exc:
+            raise RuntimeError("codex CLI not found on PATH") from exc
+
+        usage = {}
+        error_messages = []
+        for line in (res.stdout or "").splitlines():
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if ev.get("type") == "turn.completed" and isinstance(ev.get("usage"), dict):
+                usage = dict(ev["usage"])
+            elif ev.get("type") in ("error", "turn.failed"):
+                msg = ev.get("message") or (ev.get("error") or {}).get("message") or str(ev)
+                error_messages.append(str(msg))
+
+        text = out_file.read_text(encoding="utf-8").strip() if out_file.exists() else ""
+
+    if res.returncode != 0:
+        detail = ("; ".join(error_messages) or (res.stderr or "").strip())[-400:]
+        lower = detail.lower()
+        log("model_response", provider="codex", returncode=res.returncode, error=detail)
+        if any(tok in lower for tok in ("rate limit", "429", "quota", "timeout", "502", "503", "504", "connection")):
+            raise ProviderUnavailable(f"Codex unavailable (rc={res.returncode}): {detail}")
+        raise RuntimeError(f"Codex exec failed (rc={res.returncode}): {detail}")
+
+    # Strip accidental markdown fences on non-schema responses.
+    cleaned = text
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.DOTALL).strip()
+
+    raw = {
+        "provider": "codex",
+        "model": model,
+        "choices": [{"finish_reason": "stop" if cleaned else "empty", "message": {"content": cleaned}}],
+        "usage": {**usage, "cost": 0.0},
+    }
+    log("model_response", response=raw)
+    if after:
+        after(raw)
+    if not cleaned:
+        raise RuntimeError("Incomplete Codex response; raw response retained for diagnosis")
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Invalid JSON from Codex: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise RuntimeError("Codex response must be a JSON object")
+    return parsed
+
+
 def complete(content, log, *, model=None, before=None, after=None):
     """One JSON completion with no tools. Raises without credentials; nothing is approved by default.
 
@@ -302,6 +422,8 @@ def complete(content, log, *, model=None, before=None, after=None):
         raise RuntimeError("LLM judgment requires credentials; no approval fallback")
     key, base, default = endpoint
     model = model or default
+    if base == "codex://cli":
+        return _complete_codex(content, log, model=model, before=before, after=after)
     if urlsplit(base).scheme != "https":
         raise RuntimeError("The model endpoint must use HTTPS so the API key is not sent in clear text")
     if before:

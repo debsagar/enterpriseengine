@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .native.long_run import PreflightError, preflight
+from .native.long_run import PreflightError, model_endpoint, preflight
 from .paths import CHECKOUT, PACKAGE, RUN_ARCHIVE, SOURCE_LAYOUT
 
 # Withheld from every child process of an offline run.
@@ -17,6 +17,7 @@ PROVIDER_SETTINGS = (
     "TYPESAFE_API_KEY",
     "OPENAI_API_KEY",
     "OPENROUTER_API_KEY",
+    "NORVALE_LLM_BACKEND",
     "NORVALE_COMMS_MODEL",
     "NORVALE_DECISION_MODEL",
 )
@@ -95,9 +96,7 @@ def main(*, checkout=CHECKOUT):
             print(json.dumps(dict(scenario=cfg, run=str(runtime), mode=mode_name, archive=archive), indent=2))
             return
         if not a.offline and (
-            os.environ.get("NORVALE_OFFLINE") == "1"
-            or not os.environ.get("TYPESAFE_API_KEY")
-            or not any(os.environ.get(k) for k in ("OPENAI_API_KEY", "OPENROUTER_API_KEY"))
+            os.environ.get("NORVALE_OFFLINE") == "1" or not os.environ.get("TYPESAFE_API_KEY") or not model_endpoint()
         ):
             raise ValueError("Live mode requires JEV and role-model credentials and NORVALE_OFFLINE unset")
         __import__("deltalake")

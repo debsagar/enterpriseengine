@@ -2,7 +2,10 @@
 members = ["packages/*"]
 
 [dependency-groups]
-dev = ["enterpriseengine-environments[lake]"]
+dev = [
+    "enterpriseengine-environments[lake]",
+    "pytest>=8,<10",
+]
 
 [tool.uv.sources]
 enterpriseengine-environments = { workspace = true }
